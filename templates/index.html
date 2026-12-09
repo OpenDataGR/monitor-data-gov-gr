@@ -1055,7 +1055,7 @@
               </div>
             </div>
             <p class="text-muted small" data-i18n="quality.hvd_desc">Validates every HVD-tagged dataset's real DCAT-AP RDF metadata against the EU's official DCAT-AP-HVD SHACL shapes (Regulation (EU) 2023/138) &mdash; not just whether it carries the hvd_category tag.</p>
-            <div class="mb-3 search-clear-wrap" style="width:340px;max-width:100%">
+            <div id="hvdSearchWrap" class="mb-3 search-clear-wrap" style="width:340px;max-width:100%">
               <input type="text" id="hvdResultsSearchInput" class="form-control form-control-sm w-100"
                      placeholder="Search results by title…" data-i18n-ph="quality.hvd_results_search_placeholder"
                      autocomplete="off" oninput="debouncedRenderHvdTable()">

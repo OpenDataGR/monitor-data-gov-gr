@@ -3190,6 +3190,16 @@ const HVD_MATRIX = [
 const _hvdMxIds = HVD_MATRIX.flatMap(g => g[1]);
 const _hvdMxFails = d => _hvdMxIds.reduce((n, id) => n + ((d.eu_findings && d.eu_findings[id]) ? 1 : 0), 0);
 
+// The results search box lives in index.html; the EU view shows it in its own filter row. It is moved out of the results area BEFORE
+// that is re-rendered (innerHTML would destroy it) and put in its slot (EU view) or back home (spec view) afterwards.
+function _hvdPlaceSearch(toSlot) {
+  const w = document.getElementById('hvdSearchWrap');
+  if (!w) return;
+  const slot = toSlot ? document.getElementById('hvdEuSearchSlot') : null;
+  if (slot) slot.appendChild(w);
+  else { const home = document.getElementById('hvdProgressWrap'); if (home && w.parentNode !== home.parentNode) home.parentNode.insertBefore(w, home); }
+}
+
 function setHvdUi(mode) {
   _hvdUi = mode === 'spec' ? 'spec' : 'eu';
   localStorage.setItem('hvd_ui', _hvdUi);
@@ -3217,6 +3227,7 @@ function _hvdEuHeaderHtml(s) {
         <div class="d-flex align-items-center gap-2">${sel}
           <button type="button" class="btn btn-sm btn-link text-muted text-decoration-none" onclick="clearHvdCardFilters()"><i class="bi bi-x-circle me-1"></i>${esc(t('filters.clear'))}</button></div>
       </div>
+      <div id="hvdEuSearchSlot" class="mb-3"></div>
       <div class="d-flex flex-wrap gap-3">
         ${kpi(s.checked, t('quality.hvd_checked'), '')}
         ${kpi(s.checked - withFindings, t('hvd_ui.kpi_clean'), 'text-success')}
@@ -3253,17 +3264,19 @@ function _renderHvdMatrix(wrap, datasets) {
   const sorted = [...datasets].sort((a, b) => dir * cmp(a, b));
   const shown = sorted.slice(0, _hvdMxLimit);
   const arrow = c => _hvdMxSort === c ? (_hvdMxDir === 'asc' ? ' ↑' : ' ↓') : '';
+  const allFail = new Set();   // columns every checked dataset fails: shown muted so they don't drown the ones that tell rows apart
   const groupHead = HVD_MATRIX.map(([g, ids], i) =>
     `<th colspan="${ids.length}" class="text-center small text-uppercase text-muted ${i ? 'border-start' : ''}">${esc(t('hvd_eu.scope_' + g))}</th>`).join('');
   const colHead = HVD_MATRIX.map(([g, ids]) => ids.map((id, j) => {
     const active = _hvdActiveFilters.has('eu_' + id), n = eu[id] ? eu[id].datasets : 0;
-    return `<th class="text-center small fw-normal ${j === 0 ? 'border-start' : ''} ${active ? 'bg-primary bg-opacity-25' : ''}" style="cursor:pointer;font-size:.72rem;line-height:1.1"
+    if (n && n >= _hvdLastResult.summary.checked) allFail.add(id);
+    return `<th class="text-center small fw-normal ${j === 0 ? 'border-start' : ''} ${active ? 'bg-primary bg-opacity-25' : ''}" style="cursor:pointer;font-size:.72rem;line-height:1.1${allFail.has(id) ? ';opacity:.55' : ''}"
               title="${esc(t('hvd_eu.' + id))}" onclick="toggleHvdCardFilter('eu_${id}')">${esc(t('hvd_m.' + id))}<div class="${n ? 'text-danger' : 'text-success'} fw-semibold">${fmt(n)}</div></th>`;
   }).join('')).join('');
   const cell = (d, id, first) => {
     const n = d.eu_findings && d.eu_findings[id];
     return `<td class="text-center ${first ? 'border-start' : ''}">${n
-      ? `<span class="text-danger fw-semibold" title="${esc(t('hvd_eu.' + id))}">✗${n > 1 ? `<sup>${n}</sup>` : ''}</span>`
+      ? `<span class="text-danger ${allFail.has(id) ? 'opacity-50' : 'fw-semibold'}" title="${esc(t('hvd_eu.' + id))}">✗${n > 1 ? `<sup>${n}</sup>` : ''}</span>`
       : '<span class="text-success opacity-50">✓</span>'}</td>`;
   };
   const rowsHtml = shown.map(d => {
@@ -3272,7 +3285,7 @@ function _renderHvdMatrix(wrap, datasets) {
         <td style="min-width:220px"><a href="#" onclick="openDatasetPanel('${esc(d.name)}');return false;" class="text-decoration-none">${esc(d.title)}</a>
           ${d.pkg_type === 'data-service' ? `<span class="badge bg-info bg-opacity-25 text-info-emphasis ms-1">${esc(t('quality.type_service'))}</span>` : ''}
           ${has ? `<a href="#" class="small text-muted ms-1" title="${esc(t('quality.hvd_details'))}" onclick="this.closest('tr').nextElementSibling.classList.toggle('d-none');return false;"><i class="bi bi-chevron-down"></i></a>` : ''}</td>
-        <td class="small text-muted" style="max-width:180px">${esc(d.org_title || t('quality.hvd_unknown_org'))}</td>
+        <td class="small text-muted text-truncate" style="max-width:170px" title="${esc(d.org_title || '')}">${esc(d.org_title || t('quality.hvd_unknown_org'))}</td>
         ${HVD_MATRIX.map(([g, ids]) => ids.map((id, j) => cell(d, id, j === 0)).join('')).join('')}
       </tr>`;
     const det = has ? `<tr class="d-none"><td colspan="${2 + _hvdMxIds.length}" class="bg-body-tertiary"><ul class="small mb-0 ps-3">${d.details.map(v =>
@@ -3576,6 +3589,7 @@ async function _pollHvdCheck(attempts = 0) {
 }
 
 function _renderHvdCheck(result) {
+  _hvdPlaceSearch(false);
   _hvdLastResult = result;
   _hvdActiveFilters = new Set();
   show('hvdResultsSearchInput').value = '';
@@ -3636,6 +3650,7 @@ function _renderHvdCheck(result) {
     show('hvdCheckResults').innerHTML = partialNote + cardsHtml + cacheNote + failedNote +
       `<p class="text-success small mb-0"><i class="bi bi-check-circle me-1"></i>${t('quality.hvd_all_clean')}</p>`;
     _renderHvdSummaryCards();
+    _hvdPlaceSearch(_hvdUi === 'eu');
     return;
   }
 
@@ -3647,6 +3662,7 @@ function _renderHvdCheck(result) {
 
   _hvdExpandedOrgs = new Set();
   show('hvdCheckResults').innerHTML = partialNote + cardsHtml + cacheNote + failedNote + allCleanNote + `<div id="hvdTableWrap"></div>`;
+  _hvdPlaceSearch(_hvdUi === 'eu');
   _renderHvdSummaryCards();
   _renderHvdTable();
 }
