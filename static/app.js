@@ -265,6 +265,15 @@ const TRANSLATIONS = {
     'quality.hvd_legal_issue': 'Legal citation not linked',
     'quality.hvd_no_api': 'No API access',
     'quality.hvd_no_bulk': 'No bulk download (recommended)',
+    'hvd_ui.eu': 'EU tool view', 'hvd_ui.spec': 'Spec view (DCAT-AP HVD 3.0.1)', 'hvd_ui.check': 'Check', 'hvd_ui.all_checks': 'All checks',
+    'hvd_ui.kpi_clean': 'No EU-tool findings', 'hvd_ui.kpi_findings': 'With EU-tool findings', 'hvd_ui.kpi_spec': 'Compliant with the spec',
+    'hvd_ui.legend': 'One row per dataset, one column per EU-tool check: ✗ = finding (small number = how many distributions/APIs), ✓ = fine. The number under a column is how many datasets fail it; click a column to list them.',
+    'hvd_ui.show_more': 'Show {n} more', 'hvd_ui.showing': 'Showing {n} of {total} datasets',
+    'hvd_m.dataset_no_en_title': 'English title', 'hvd_m.dataset_no_en_description': 'English descr.', 'hvd_m.dataset_no_hvd_category': 'Category',
+    'hvd_m.dataset_no_granular_category': 'Detailed cat.', 'hvd_m.dataset_no_hvd_distribution': 'Distribution', 'hvd_m.dataset_no_hvd_api': 'API',
+    'hvd_m.dist_no_access_url': 'Access URL', 'hvd_m.dist_bulk_no_download_url': 'Download URL', 'hvd_m.dist_no_licence': 'Licence', 'hvd_m.dist_bulk_not_open_licence': 'Open licence',
+    'hvd_m.api_no_endpoint_description': 'Endpoint descr.', 'hvd_m.api_no_contact_point': 'Contact', 'hvd_m.api_no_en_title': 'English title',
+    'hvd_m.api_no_granular_category': 'Detailed cat.', 'hvd_m.api_no_licence': 'Licence', 'hvd_m.api_not_open_licence': 'Open licence',
     'hvd_eu.title': 'As the EU HVD reporting tool counts them',
     'hvd_eu.note': "The EU tool applies its own definitions of the DCAT-AP HVD rules, so its numbers differ from the spec-based result above (for example it requires an English title and counts only dct:license). Counts are in the tool's own units. Click a finding to list the affected datasets.",
     'hvd_eu.scope_dataset': 'Datasets', 'hvd_eu.scope_distribution': 'Distributions', 'hvd_eu.scope_api': 'APIs',
@@ -969,6 +978,15 @@ const TRANSLATIONS = {
     'quality.hvd_legal_issue': 'Μη συνδεδεμένη νομική αναφορά',
     'quality.hvd_no_api': 'Χωρίς πρόσβαση API',
     'quality.hvd_no_bulk': 'Χωρίς μαζική λήψη (προτείνεται)',
+    'hvd_ui.eu': 'Προβολή εργαλείου ΕΕ', 'hvd_ui.spec': 'Προβολή προδιαγραφής (DCAT-AP HVD 3.0.1)', 'hvd_ui.check': 'Έλεγχος', 'hvd_ui.all_checks': 'Όλοι οι έλεγχοι',
+    'hvd_ui.kpi_clean': 'Χωρίς ευρήματα εργαλείου ΕΕ', 'hvd_ui.kpi_findings': 'Με ευρήματα εργαλείου ΕΕ', 'hvd_ui.kpi_spec': 'Συμμορφούμενα με την προδιαγραφή',
+    'hvd_ui.legend': 'Μία γραμμή ανά σύνολο δεδομένων, μία στήλη ανά έλεγχο του εργαλείου ΕΕ: ✗ = εύρημα (ο μικρός αριθμός δείχνει πόσες διανομές/APIs), ✓ = εντάξει. Ο αριθμός κάτω από τη στήλη είναι πόσα σύνολα αποτυγχάνουν· κάντε κλικ στη στήλη για να τα δείτε.',
+    'hvd_ui.show_more': 'Εμφάνιση άλλων {n}', 'hvd_ui.showing': 'Εμφανίζονται {n} από {total} σύνολα δεδομένων',
+    'hvd_m.dataset_no_en_title': 'Αγγλ. τίτλος', 'hvd_m.dataset_no_en_description': 'Αγγλ. περιγρ.', 'hvd_m.dataset_no_hvd_category': 'Κατηγορία',
+    'hvd_m.dataset_no_granular_category': 'Αναλυτική κατ.', 'hvd_m.dataset_no_hvd_distribution': 'Διανομή', 'hvd_m.dataset_no_hvd_api': 'API',
+    'hvd_m.dist_no_access_url': 'Access URL', 'hvd_m.dist_bulk_no_download_url': 'Download URL', 'hvd_m.dist_no_licence': 'Άδεια', 'hvd_m.dist_bulk_not_open_licence': 'Ανοιχτή άδεια',
+    'hvd_m.api_no_endpoint_description': 'Περιγρ. endpoint', 'hvd_m.api_no_contact_point': 'Επικοινωνία', 'hvd_m.api_no_en_title': 'Αγγλ. τίτλος',
+    'hvd_m.api_no_granular_category': 'Αναλυτική κατ.', 'hvd_m.api_no_licence': 'Άδεια', 'hvd_m.api_not_open_licence': 'Ανοιχτή άδεια',
     'hvd_eu.title': 'Όπως τα μετρά το εργαλείο αναφοράς HVD της ΕΕ',
     'hvd_eu.note': 'Το εργαλείο της ΕΕ εφαρμόζει τους δικούς του ορισμούς των κανόνων DCAT-AP HVD, γι\' αυτό οι αριθμοί του διαφέρουν από το αποτέλεσμα βάσει προδιαγραφής παραπάνω (π.χ. απαιτεί αγγλικό τίτλο και μετρά μόνο το dct:license). Οι αριθμοί είναι στις μονάδες του εργαλείου. Πατήστε ένα εύρημα για να δείτε τα σύνολα δεδομένων.',
     'hvd_eu.scope_dataset': 'Σύνολα δεδομένων', 'hvd_eu.scope_distribution': 'Διανομές', 'hvd_eu.scope_api': 'APIs',
@@ -3160,6 +3178,122 @@ const HVD_EU_FINDINGS = [
 ];
 HVD_EU_FINDINGS.forEach(([id]) => { HVD_FILTER_PREDICATES['eu_' + id] = d => !!(d.eu_findings && d.eu_findings[id]); });
 
+// The EU-style view (default): one row per dataset, one column per EU-tool check, grouped like the EU tool (Dataset / Distribution / API).
+// The spec-based view (cards + issue table) stays one click away.
+let _hvdUi = localStorage.getItem('hvd_ui') === 'spec' ? 'spec' : 'eu';
+let _hvdMxSort = 'fails', _hvdMxDir = 'desc', _hvdMxLimit = 200;
+const HVD_MATRIX = [
+  ['dataset', ['dataset_no_en_title', 'dataset_no_en_description', 'dataset_no_hvd_category', 'dataset_no_granular_category', 'dataset_no_hvd_distribution', 'dataset_no_hvd_api']],
+  ['distribution', ['dist_no_access_url', 'dist_bulk_no_download_url', 'dist_no_licence', 'dist_bulk_not_open_licence']],
+  ['api', ['api_no_endpoint_description', 'api_no_contact_point', 'api_no_en_title', 'api_no_granular_category', 'api_no_licence', 'api_not_open_licence']],
+];
+const _hvdMxIds = HVD_MATRIX.flatMap(g => g[1]);
+const _hvdMxFails = d => _hvdMxIds.reduce((n, id) => n + ((d.eu_findings && d.eu_findings[id]) ? 1 : 0), 0);
+
+function setHvdUi(mode) {
+  _hvdUi = mode === 'spec' ? 'spec' : 'eu';
+  localStorage.setItem('hvd_ui', _hvdUi);
+  if (_hvdLastResult) _renderHvdCheck(_hvdLastResult);
+}
+
+function _hvdUiSwitchHtml() {
+  const b = (m, key) => `<button type="button" class="btn btn-sm ${_hvdUi === m ? 'btn-primary' : 'btn-outline-primary'}" onclick="setHvdUi('${m}')">${esc(t(key))}</button>`;
+  return `<div class="btn-group btn-group-sm" role="group">${b('eu', 'hvd_ui.eu')}${b('spec', 'hvd_ui.spec')}</div>`;
+}
+
+// Header of the EU view: the switch, three headline numbers, and the same check picker the EU tool has.
+function _hvdEuHeaderHtml(s) {
+  const rows = _hvdLastResult.datasets || [];
+  const withFindings = rows.filter(d => _hvdMxFails(d) > 0).length;
+  const kpi = (n, label, cls) => `<div class="border rounded-3 px-3 py-2 bg-body"><div class="fs-4 fw-semibold ${cls}">${fmt(n)}</div><div class="small text-muted">${esc(label)}</div></div>`;
+  const sel = `<select class="form-select form-select-sm" style="max-width:300px" onchange="setHvdEuCheck(this.value)" aria-label="${esc(t('hvd_ui.check'))}">
+      <option value="">${esc(t('hvd_ui.all_checks'))}</option>
+      ${HVD_MATRIX.map(([g, ids]) => `<optgroup label="${esc(t('hvd_eu.scope_' + g))}">${ids.map(id => `<option value="${id}">${esc(t('hvd_eu.' + id))}</option>`).join('')}</optgroup>`).join('')}
+    </select>`;
+  return `
+    <div class="mb-3">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        ${_hvdUiSwitchHtml()}
+        <div class="d-flex align-items-center gap-2">${sel}
+          <button type="button" class="btn btn-sm btn-link text-muted text-decoration-none" onclick="clearHvdCardFilters()"><i class="bi bi-x-circle me-1"></i>${esc(t('filters.clear'))}</button></div>
+      </div>
+      <div class="d-flex flex-wrap gap-3">
+        ${kpi(s.checked, t('quality.hvd_checked'), '')}
+        ${kpi(s.checked - withFindings, t('hvd_ui.kpi_clean'), 'text-success')}
+        ${kpi(withFindings, t('hvd_ui.kpi_findings'), 'text-danger')}
+        ${kpi(s.conforms ?? 0, t('hvd_ui.kpi_spec'), 'text-primary')}
+      </div>
+      <p class="text-muted small mt-2 mb-0"><i class="bi bi-info-circle me-1"></i>${esc(t('hvd_ui.legend'))}</p>
+    </div>`;
+}
+
+function setHvdEuCheck(id) {
+  _hvdActiveFilters = new Set([..._hvdActiveFilters].filter(k => !k.startsWith('eu_')));
+  if (id) _hvdActiveFilters.add('eu_' + id);
+  _hvdMxLimit = 200;
+  _renderHvdTable();
+}
+
+function sortHvdMatrix(col) {
+  if (_hvdMxSort === col) _hvdMxDir = _hvdMxDir === 'asc' ? 'desc' : 'asc';
+  else { _hvdMxSort = col; _hvdMxDir = (col === 'title' || col === 'org') ? 'asc' : 'desc'; }
+  _renderHvdTable();
+}
+
+function showMoreHvdMatrix() { _hvdMxLimit += 300; _renderHvdTable(); }
+
+function _renderHvdMatrix(wrap, datasets) {
+  const eu = (_hvdLastResult.summary && _hvdLastResult.summary.eu_tool) || {};
+  const dir = _hvdMxDir === 'asc' ? 1 : -1;
+  const cmp = {
+    title: (a, b) => a.title.localeCompare(b.title),
+    org:   (a, b) => (a.org_title || '').localeCompare(b.org_title || ''),
+    fails: (a, b) => _hvdMxFails(a) - _hvdMxFails(b) || a.title.localeCompare(b.title) * -1,
+  }[_hvdMxSort];
+  const sorted = [...datasets].sort((a, b) => dir * cmp(a, b));
+  const shown = sorted.slice(0, _hvdMxLimit);
+  const arrow = c => _hvdMxSort === c ? (_hvdMxDir === 'asc' ? ' ↑' : ' ↓') : '';
+  const groupHead = HVD_MATRIX.map(([g, ids], i) =>
+    `<th colspan="${ids.length}" class="text-center small text-uppercase text-muted ${i ? 'border-start' : ''}">${esc(t('hvd_eu.scope_' + g))}</th>`).join('');
+  const colHead = HVD_MATRIX.map(([g, ids]) => ids.map((id, j) => {
+    const active = _hvdActiveFilters.has('eu_' + id), n = eu[id] ? eu[id].datasets : 0;
+    return `<th class="text-center small fw-normal ${j === 0 ? 'border-start' : ''} ${active ? 'bg-primary bg-opacity-25' : ''}" style="cursor:pointer;font-size:.72rem;line-height:1.1"
+              title="${esc(t('hvd_eu.' + id))}" onclick="toggleHvdCardFilter('eu_${id}')">${esc(t('hvd_m.' + id))}<div class="${n ? 'text-danger' : 'text-success'} fw-semibold">${fmt(n)}</div></th>`;
+  }).join('')).join('');
+  const cell = (d, id, first) => {
+    const n = d.eu_findings && d.eu_findings[id];
+    return `<td class="text-center ${first ? 'border-start' : ''}">${n
+      ? `<span class="text-danger fw-semibold" title="${esc(t('hvd_eu.' + id))}">✗${n > 1 ? `<sup>${n}</sup>` : ''}</span>`
+      : '<span class="text-success opacity-50">✓</span>'}</td>`;
+  };
+  const rowsHtml = shown.map(d => {
+    const has = Array.isArray(d.details) && d.details.length > 0;
+    const main = `<tr>
+        <td style="min-width:220px"><a href="#" onclick="openDatasetPanel('${esc(d.name)}');return false;" class="text-decoration-none">${esc(d.title)}</a>
+          ${d.pkg_type === 'data-service' ? `<span class="badge bg-info bg-opacity-25 text-info-emphasis ms-1">${esc(t('quality.type_service'))}</span>` : ''}
+          ${has ? `<a href="#" class="small text-muted ms-1" title="${esc(t('quality.hvd_details'))}" onclick="this.closest('tr').nextElementSibling.classList.toggle('d-none');return false;"><i class="bi bi-chevron-down"></i></a>` : ''}</td>
+        <td class="small text-muted" style="max-width:180px">${esc(d.org_title || t('quality.hvd_unknown_org'))}</td>
+        ${HVD_MATRIX.map(([g, ids]) => ids.map((id, j) => cell(d, id, j === 0)).join('')).join('')}
+      </tr>`;
+    const det = has ? `<tr class="d-none"><td colspan="${2 + _hvdMxIds.length}" class="bg-body-tertiary"><ul class="small mb-0 ps-3">${d.details.map(v =>
+      `<li class="${v.severity === 'violation' ? 'text-danger' : 'text-warning'}">${esc(v.message)}${v.count > 1 ? ` ×${v.count}` : ''}</li>`).join('')}</ul></td></tr>` : '';
+    return main + det;
+  }).join('');
+  const more = sorted.length > shown.length
+    ? `<div class="text-center mt-2"><button class="btn btn-sm btn-outline-secondary" onclick="showMoreHvdMatrix()">${esc(t('hvd_ui.show_more').replace('{n}', fmt(sorted.length - shown.length)))}</button></div>` : '';
+  wrap.innerHTML = `
+    <div class="small text-muted mb-1">${esc(t('hvd_ui.showing').replace('{n}', fmt(shown.length)).replace('{total}', fmt(sorted.length)))}</div>
+    <div class="table-responsive" style="max-height:70vh">
+    <table class="table table-sm table-hover align-middle mb-0">
+      <thead class="sticky-top bg-body">
+        <tr><th rowspan="2" style="cursor:pointer" onclick="sortHvdMatrix('title')">${esc(t('quality.col_dataset'))}${arrow('title')}</th>
+            <th rowspan="2" style="cursor:pointer" onclick="sortHvdMatrix('org')">${esc(t('quality.col_org'))}${arrow('org')}</th>${groupHead}</tr>
+        <tr>${colHead}</tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table></div>${more}`;
+}
+
 // Datasets with no issue at all are hidden from the default (flagged-only)
 // view -- same as before this became a filter card -- but selecting the
 // "Compliant" card explicitly asks for them, so it lifts that default hiding.
@@ -3222,6 +3356,7 @@ function _hvdCardCount(key) {
 // -- same "each gets its own tab, all combine (AND)" reasoning as the
 // Dataset Catalog's Type/HVD/Harvested/Geo tabs.
 function _renderHvdSummaryCards() {
+  if (_hvdUi === 'eu') return;   // the EU view has no cards (its header is static)
   const s = _hvdLastResult.summary;
   const checkedCard = { key: null, value: s.checked, label: t('quality.hvd_checked'), bg: 'bg-secondary bg-opacity-10', text: 'text-secondary', icon: 'bi-list-ul' };
   _hvdSummaryCards = [
@@ -3452,8 +3587,9 @@ function _renderHvdCheck(result) {
   const partialNote = result.partial
     ? `<div class="alert alert-secondary small py-2 mb-3"><i class="bi bi-info-circle me-1"></i>${t('quality.hvd_partial_note').replace('{n}', fmt(s.checked)).replace('{total}', fmt(s.total))}</div>`
     : '';
-  const cardsHtml = `
+  const cardsHtml = _hvdUi === 'eu' ? _hvdEuHeaderHtml(s) : `
     <div class="p-2 rounded-3 mb-3 filter-summary-panel">
+      <div class="mb-2">${_hvdUiSwitchHtml()}</div>
       <div class="d-flex justify-content-between align-items-center">
         <ul class="nav nav-underline small mb-2">
           <li class="nav-item">
@@ -3532,11 +3668,12 @@ function _hvdCompare(a, b, col) {
 
 function _updateHvdViewControls() {
   const hasData = !!(_hvdLastResult?.datasets || []).length;
-  show('hvdViewToggle').classList.toggle('d-none', !hasData);
+  const spec = _hvdUi === 'spec';
+  show('hvdViewToggle').classList.toggle('d-none', !hasData || !spec);
   show('hvdViewFlatBtn').className    = 'btn btn-sm ' + (_hvdViewMode === 'flat'    ? 'btn-primary' : 'btn-outline-primary');
   show('hvdViewGroupedBtn').className = 'btn btn-sm ' + (_hvdViewMode === 'grouped' ? 'btn-primary' : 'btn-outline-primary');
-  show('hvdExpandAllBtn').classList.toggle('d-none', !hasData || _hvdViewMode !== 'grouped');
-  show('hvdCollapseAllBtn').classList.toggle('d-none', !hasData || _hvdViewMode !== 'grouped');
+  show('hvdExpandAllBtn').classList.toggle('d-none', !hasData || !spec || _hvdViewMode !== 'grouped');
+  show('hvdCollapseAllBtn').classList.toggle('d-none', !hasData || !spec || _hvdViewMode !== 'grouped');
 }
 
 function setHvdView(mode) {
@@ -3657,6 +3794,8 @@ function _renderHvdTable() {
     wrap.innerHTML = `<p class="text-muted small mb-0 mt-2">${esc(t('quality.hvd_filter_no_match'))}</p>`;
     return;
   }
+
+  if (_hvdUi === 'eu') { _renderHvdMatrix(wrap, datasets); return; }
 
   const dir = _hvdSortDir === 'asc' ? 1 : -1;
 
