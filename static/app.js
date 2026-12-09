@@ -265,6 +265,20 @@ const TRANSLATIONS = {
     'quality.hvd_legal_issue': 'Legal citation not linked',
     'quality.hvd_no_api': 'No API access',
     'quality.hvd_no_bulk': 'No bulk download (recommended)',
+    'hvd_eu.title': 'As the EU HVD reporting tool counts them',
+    'hvd_eu.note': "The EU tool applies its own definitions of the DCAT-AP HVD rules, so its numbers differ from the spec-based result above (for example it requires an English title and counts only dct:license). Counts are in the tool's own units. Click a finding to list the affected datasets.",
+    'hvd_eu.scope_dataset': 'Datasets', 'hvd_eu.scope_distribution': 'Distributions', 'hvd_eu.scope_api': 'APIs',
+    'hvd_eu.dataset_no_en_title': 'Datasets with no English title', 'hvd_eu.dataset_no_en_description': 'Datasets with no English description',
+    'hvd_eu.dataset_no_hvd_category': 'Datasets with no HVD category', 'hvd_eu.dataset_no_granular_category': 'Datasets with no granular HVD category',
+    'hvd_eu.dataset_no_hvd_distribution': 'Datasets with no HVD-tagged distribution', 'hvd_eu.dataset_no_hvd_api': 'Datasets with no HVD-tagged API',
+    'hvd_eu.dist_no_access_url': 'Distributions with no accessURL', 'hvd_eu.dist_bulk_no_download_url': 'Bulk downloads with no downloadURL',
+    'hvd_eu.dist_no_licence': 'Distributions with no licence', 'hvd_eu.dist_bulk_not_open_licence': 'Bulk downloads with no open EU licence or mapping',
+    'hvd_eu.api_no_endpoint_description': 'APIs with no endpoint description', 'hvd_eu.api_no_contact_point': 'APIs with no contact point',
+    'hvd_eu.api_no_en_title': 'APIs with no English title', 'hvd_eu.api_no_granular_category': 'APIs with no granular HVD category',
+    'hvd_eu.api_no_licence': 'APIs with no licence', 'hvd_eu.api_not_open_licence': 'APIs with no open EU licence or mapping',
+    'hvd_eu.dataset_no_title': 'Datasets with no title', 'hvd_eu.dataset_no_description': 'Datasets with no description',
+    'hvd_eu.api_no_endpoint_url': 'APIs with no endpoint URL', 'hvd_eu.api_no_qos_document': 'APIs with no QoS document',
+    'hvd_eu.api_no_hvd_category': 'APIs with no HVD category',
     'quality.hvd_license_missing': 'License missing (recommended)',
     'quality.hvd_license_non_open': 'License not open (CC BY 4.0 / CC0)',
     'quality.hvd_license_open': 'Open license',
@@ -955,6 +969,20 @@ const TRANSLATIONS = {
     'quality.hvd_legal_issue': 'Μη συνδεδεμένη νομική αναφορά',
     'quality.hvd_no_api': 'Χωρίς πρόσβαση API',
     'quality.hvd_no_bulk': 'Χωρίς μαζική λήψη (προτείνεται)',
+    'hvd_eu.title': 'Όπως τα μετρά το εργαλείο αναφοράς HVD της ΕΕ',
+    'hvd_eu.note': 'Το εργαλείο της ΕΕ εφαρμόζει τους δικούς του ορισμούς των κανόνων DCAT-AP HVD, γι\' αυτό οι αριθμοί του διαφέρουν από το αποτέλεσμα βάσει προδιαγραφής παραπάνω (π.χ. απαιτεί αγγλικό τίτλο και μετρά μόνο το dct:license). Οι αριθμοί είναι στις μονάδες του εργαλείου. Πατήστε ένα εύρημα για να δείτε τα σύνολα δεδομένων.',
+    'hvd_eu.scope_dataset': 'Σύνολα δεδομένων', 'hvd_eu.scope_distribution': 'Διανομές', 'hvd_eu.scope_api': 'APIs',
+    'hvd_eu.dataset_no_en_title': 'Σύνολα δεδομένων χωρίς αγγλικό τίτλο', 'hvd_eu.dataset_no_en_description': 'Σύνολα δεδομένων χωρίς αγγλική περιγραφή',
+    'hvd_eu.dataset_no_hvd_category': 'Σύνολα δεδομένων χωρίς κατηγορία HVD', 'hvd_eu.dataset_no_granular_category': 'Σύνολα δεδομένων χωρίς την πιο συγκεκριμένη κατηγορία HVD',
+    'hvd_eu.dataset_no_hvd_distribution': 'Σύνολα δεδομένων χωρίς διανομή με σήμανση HVD', 'hvd_eu.dataset_no_hvd_api': 'Σύνολα δεδομένων χωρίς API με σήμανση HVD',
+    'hvd_eu.dist_no_access_url': 'Διανομές χωρίς accessURL', 'hvd_eu.dist_bulk_no_download_url': 'Διανομές μαζικής λήψης χωρίς downloadURL',
+    'hvd_eu.dist_no_licence': 'Διανομές χωρίς άδεια', 'hvd_eu.dist_bulk_not_open_licence': 'Μαζικές λήψεις χωρίς ανοιχτή άδεια ΕΕ ή αντιστοίχιση',
+    'hvd_eu.api_no_endpoint_description': 'APIs χωρίς περιγραφή endpoint', 'hvd_eu.api_no_contact_point': 'APIs χωρίς σημείο επικοινωνίας',
+    'hvd_eu.api_no_en_title': 'APIs χωρίς αγγλικό τίτλο', 'hvd_eu.api_no_granular_category': 'APIs χωρίς την πιο συγκεκριμένη κατηγορία HVD',
+    'hvd_eu.api_no_licence': 'APIs χωρίς άδεια', 'hvd_eu.api_not_open_licence': 'APIs χωρίς ανοιχτή άδεια ΕΕ ή αντιστοίχιση',
+    'hvd_eu.dataset_no_title': 'Σύνολα δεδομένων χωρίς τίτλο', 'hvd_eu.dataset_no_description': 'Σύνολα δεδομένων χωρίς περιγραφή',
+    'hvd_eu.api_no_endpoint_url': 'APIs χωρίς endpoint URL', 'hvd_eu.api_no_qos_document': 'APIs χωρίς έγγραφο QoS',
+    'hvd_eu.api_no_hvd_category': 'APIs χωρίς κατηγορία HVD',
     'quality.hvd_license_missing': 'Λείπει άδεια χρήσης (προτείνεται)',
     'quality.hvd_license_non_open': 'Μη ανοιχτή άδεια (CC BY 4.0 / CC0)',
     'quality.hvd_license_open': 'Ανοιχτή άδεια',
@@ -3118,6 +3146,20 @@ const HVD_FILTER_PREDICATES = {
   data_service:         d => d.pkg_type === 'data-service',
 };
 
+// The EU HVD reporting tool's own findings (hvd_eu_tool.py), in the tool's order: [id, scope, is-one-of-its-"passing"-checks]. Each one is also a
+// filter ('eu_<id>') so a click lists the datasets carrying it.
+const HVD_EU_FINDINGS = [
+  ['dataset_no_en_title', 'dataset'], ['dataset_no_en_description', 'dataset'], ['dataset_no_hvd_category', 'dataset'],
+  ['dataset_no_granular_category', 'dataset'], ['dataset_no_hvd_distribution', 'dataset'], ['dataset_no_hvd_api', 'dataset'],
+  ['dataset_no_title', 'dataset', true], ['dataset_no_description', 'dataset', true],
+  ['dist_no_access_url', 'distribution'], ['dist_bulk_no_download_url', 'distribution'], ['dist_no_licence', 'distribution'],
+  ['dist_bulk_not_open_licence', 'distribution'],
+  ['api_no_endpoint_description', 'api'], ['api_no_contact_point', 'api'], ['api_no_en_title', 'api'], ['api_no_granular_category', 'api'],
+  ['api_no_licence', 'api'], ['api_not_open_licence', 'api'],
+  ['api_no_endpoint_url', 'api', true], ['api_no_qos_document', 'api', true], ['api_no_hvd_category', 'api', true],
+];
+HVD_EU_FINDINGS.forEach(([id]) => { HVD_FILTER_PREDICATES['eu_' + id] = d => !!(d.eu_findings && d.eu_findings[id]); });
+
 // Datasets with no issue at all are hidden from the default (flagged-only)
 // view -- same as before this became a filter card -- but selecting the
 // "Compliant" card explicitly asks for them, so it lifts that default hiding.
@@ -3152,7 +3194,9 @@ function _hvdFiltersIfToggled(key) {
 // number can never disagree with what the table underneath actually shows.
 function _hvdFilteredDatasets(filters) {
   const source = _hvdLastResult?.datasets || [];
-  let list = filters.has('compliant') ? source : source.filter(d => d.flagged !== false);
+  // "Compliant" (and any EU-tool finding, which a spec-compliant dataset can carry too) lifts the default hiding of unflagged datasets.
+  const showAll = filters.has('compliant') || [...filters].some(k => k.startsWith('eu_'));
+  let list = showAll ? source : source.filter(d => d.flagged !== false);
   if (filters.size) list = list.filter(d => [...filters].every(key => HVD_FILTER_PREDICATES[key](d)));
   const q = _ns(show('hvdResultsSearchInput')?.value || '').trim();
   if (q) list = list.filter(d => _ns(d.title).includes(q) || _ns(d.org_title || '').includes(q));
@@ -3195,6 +3239,27 @@ function _renderHvdSummaryCards() {
   ];
   _renderHvdCardGroup('hvdComplianceSummary', _hvdSummaryCards.filter(c => c.group === 'compliance'), 'hvdComplianceTabDot');
   _renderHvdCardGroup('hvdMetadataSummary',   _hvdSummaryCards.filter(c => c.group === 'metadata'),   'hvdMetadataTabDot');
+  _renderHvdEuPanel();
+}
+
+// The EU tool's findings in three columns (datasets / distributions / APIs), a count each, click = filter. Empty for a result saved before
+// this view existed (it has no summary.eu_tool).
+function _renderHvdEuPanel() {
+  const el = document.getElementById('hvdEuPanel');
+  const eu = _hvdLastResult && _hvdLastResult.summary && _hvdLastResult.summary.eu_tool;
+  if (!el) return;
+  if (!eu) { el.innerHTML = ''; return; }
+  el.innerHTML = ['dataset', 'distribution', 'api'].map(scope => `
+    <div class="col-lg-4">
+      <div class="fw-semibold small text-uppercase text-muted mb-1">${esc(t('hvd_eu.scope_' + scope))}</div>
+      ${HVD_EU_FINDINGS.filter(f => f[1] === scope).map(([id]) => {
+        const n = eu[id] ? eu[id].items : 0, active = _hvdActiveFilters.has('eu_' + id);
+        return `<a href="#" class="d-flex justify-content-between align-items-center gap-2 text-decoration-none small py-1 px-2 rounded ${active ? 'bg-primary bg-opacity-25' : ''}"
+                   onclick="toggleHvdCardFilter('eu_${id}');return false;">
+                  <span class="${n ? '' : 'text-muted'}">${esc(t('hvd_eu.' + id))}</span>
+                  <span class="badge ${n ? 'bg-danger' : 'bg-success bg-opacity-50'}">${fmt(n)}</span></a>`;
+      }).join('')}
+    </div>`).join('');
 }
 
 function _hvdFlaggedCount() {
@@ -3417,6 +3482,11 @@ function _renderHvdCheck(result) {
           <div id="hvdMetadataSummary" class="row g-2"></div>
         </div>
       </div>
+      <details class="mt-3">
+        <summary class="small fw-semibold" style="cursor:pointer"><i class="bi bi-flag me-1"></i>${t('hvd_eu.title')}</summary>
+        <p class="text-muted small mt-2 mb-2">${t('hvd_eu.note')}</p>
+        <div id="hvdEuPanel" class="row g-3"></div>
+      </details>
     </div>`;
 
   const failedNote = s.failed_to_fetch
@@ -3515,24 +3585,36 @@ function collapseAllHvd() {
   _renderHvdTable();
 }
 
+// A dataset is TWO table rows: its summary row, and -- when it has findings -- a full-width row under it with the findings list. They used to
+// sit in an 8%-wide last column, where the (longer, DCAT-AP HVD 3.0.1) messages wrapped to one word per line and made a row screens tall.
 function _hvdRowHtml(d, { indent = false, hidden = false, showOrg = false, reveal = false } = {}) {
+  const cols = showOrg ? 7 : 6;
+  const rowAttrs = `${hidden ? ' style="display:none"' : ''}${reveal ? ' class="just-revealed"' : ''}`;
+  const hasFindings = Array.isArray(d.details) && d.details.length > 0;
+  const nb = hasFindings ? ' border-bottom-0' : '';   // the summary row and its findings row read as one block
+  const findingsRow = hasFindings ? `
+      <tr${rowAttrs}>
+        <td colspan="${cols}" class="${indent ? 'ps-4 ' : ''}pt-0 pb-2">
+          <details>
+            <summary class="small text-muted" style="cursor:pointer">${t('quality.hvd_details')} (${d.details.length})</summary>
+            <ul class="small mb-0 mt-1 ps-3">${d.details.map(v => `<li class="${v.severity === 'violation' ? 'text-danger' : 'text-warning'}" title="${esc(v.raw_message || '')}">${esc(v.message)}${v.count > 1 ? ` <span class="text-muted">(×${v.count})</span>` : ''}</li>`).join('')}</ul>
+          </details>
+        </td>
+      </tr>` : '';
   return `
-      <tr${hidden ? ' style="display:none"' : ''}${reveal ? ' class="just-revealed"' : ''}>
-        <td${indent ? ' class="ps-4"' : ''}><a href="#" onclick="openDatasetPanel('${esc(d.name)}');return false;" class="text-decoration-none">${esc(d.title)}</a></td>
-        ${showOrg ? `<td class="text-muted small">${esc(d.org_title || t('quality.hvd_unknown_org'))}</td>` : ''}
-        <td>${d.conforms ? '' : `<span class="badge bg-danger" title="${esc(t('quality.hvd_non_conforming'))}">${d.violation_count}</span>`}</td>
-        <td>${d.legal_citation_issue ? `<i class="bi bi-file-earmark-text text-warning" title="${esc(t('quality.hvd_legal_issue'))}"></i>` : ''}</td>
-        <td>${d.no_api_access ? `<i class="bi bi-hdd-network text-warning" title="${esc(t('quality.hvd_no_api'))}"></i>` : ''}${d.no_bulk_download ? ` <i class="bi bi-download text-warning" title="${esc(t('quality.hvd_no_bulk'))}"></i>` : ''}</td>
-        <td>${d.license_status === 'missing' ? `<span class="badge bg-danger">${t('quality.hvd_license_missing')}</span>`
+      <tr${rowAttrs}>
+        <td class="${indent ? 'ps-4' : ''}${nb}"><a href="#" onclick="openDatasetPanel('${esc(d.name)}');return false;" class="text-decoration-none">${esc(d.title)}</a></td>
+        ${showOrg ? `<td class="text-muted small${nb}">${esc(d.org_title || t('quality.hvd_unknown_org'))}</td>` : ''}
+        <td class="${nb}">${d.conforms ? '' : `<span class="badge bg-danger" title="${esc(t('quality.hvd_non_conforming'))}">${d.violation_count}</span>`}</td>
+        <td class="${nb}">${d.legal_citation_issue ? `<i class="bi bi-file-earmark-text text-warning" title="${esc(t('quality.hvd_legal_issue'))}"></i>` : ''}</td>
+        <td class="${nb}">${d.no_api_access ? `<i class="bi bi-hdd-network text-warning" title="${esc(t('quality.hvd_no_api'))}"></i>` : ''}${d.no_bulk_download ? ` <i class="bi bi-download text-warning" title="${esc(t('quality.hvd_no_bulk'))}"></i>` : ''}</td>
+        <td class="${nb}">${d.license_status === 'missing' ? `<span class="badge bg-danger">${t('quality.hvd_license_missing')}</span>`
             : d.license_status === 'non_open' ? `<span class="badge bg-warning text-dark">${t('quality.hvd_license_non_open')}</span>`
             : `<span class="badge bg-success">${t('quality.hvd_license_open')}</span>`}</td>
-        <td>${d.publisher_mismatch
+        <td class="${nb}">${d.publisher_mismatch
             ? `<i class="bi bi-person-badge text-warning" title="${esc(t('quality.hvd_publisher_mismatch_hint').replace('{org}', d.org_title || ''))}"></i>`
             : ''}</td>
-        <td>${d.details.length ? `<details><summary class="small text-muted" style="cursor:pointer">${t('quality.hvd_details')}</summary>
-          <ul class="small mb-0 mt-1">${d.details.map(v => `<li class="${v.severity === 'violation' ? 'text-danger' : 'text-warning'}" title="${esc(v.raw_message || '')}">${esc(v.message)}${v.count > 1 ? ` <span class="text-muted">(×${v.count})</span>` : ''}</li>`).join('')}</ul>
-        </details>` : ''}</td>
-      </tr>`;
+      </tr>${findingsRow}`;
 }
 
 // Fixed column widths, matched to _hvdRowHtml's own td order -- without
@@ -3546,8 +3628,8 @@ function _hvdRowHtml(d, { indent = false, hidden = false, showOrg = false, revea
 // which rows are currently expanded.
 function _hvdColgroup(showOrg) {
   return showOrg
-    ? '<colgroup><col style="width:24%"><col style="width:16%"><col style="width:9%"><col style="width:12%"><col style="width:9%"><col style="width:11%"><col style="width:10%"><col style="width:9%"></colgroup>'
-    : '<colgroup><col style="width:32%"><col style="width:11%"><col style="width:14%"><col style="width:11%"><col style="width:13%"><col style="width:11%"><col style="width:8%"></colgroup>';
+    ? '<colgroup><col style="width:27%"><col style="width:18%"><col style="width:9%"><col style="width:13%"><col style="width:12%"><col style="width:12%"><col style="width:9%"></colgroup>'
+    : '<colgroup><col style="width:38%"><col style="width:10%"><col style="width:14%"><col style="width:14%"><col style="width:14%"><col style="width:10%"></colgroup>';
 }
 
 function _hvdTableHead(showOrg) {
@@ -3561,7 +3643,6 @@ function _hvdTableHead(showOrg) {
         <th style="cursor:pointer" onclick="sortHvdTable('no_api_access')">${t('quality.hvd_col_api')}${hvdSortArrow('no_api_access')}</th>
         <th style="cursor:pointer" onclick="sortHvdTable('license_status')">${t('quality.hvd_col_license')}${hvdSortArrow('license_status')}</th>
         <th style="cursor:pointer" onclick="sortHvdTable('publisher_mismatch')">${t('quality.hvd_col_publisher')}${hvdSortArrow('publisher_mismatch')}</th>
-        <th></th>
       </tr></thead>`;
 }
 
@@ -3622,7 +3703,7 @@ function _renderHvdTable() {
     const reveal = orgTitle === revealKey;
     const groupRow = `
       <tr class="comm-group-row" style="cursor:pointer" onclick="toggleHvdOrg(${idx})">
-        <td colspan="7">
+        <td colspan="6">
           <div class="d-flex align-items-center gap-2">
             <i class="bi bi-chevron-${isExpanded ? 'down' : 'right'} text-muted small"></i>
             <span class="fw-semibold">${esc(orgTitle)}</span>

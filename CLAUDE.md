@@ -299,7 +299,15 @@ the Dataset's compound (blank-node) path; results about the EU's own licence doc
 LicenseDocument shape objects to that. **Correction:** a distribution/API with NEITHER `dct:license` NOR `dct:rights` is a `legalInformation` VIOLATION in the shapes (it always was), so it DOES fail
 the dataset -- only our own `license_missing` card is informational. The "no bulk download" Warning in the shapes means "no distribution at all"; our own `no_bulk_download` (no `downloadURL`
 anywhere) stays graph-based and non-failing. `tests/test_hvd_301.py` has the positive control (a complete compliant dataset: zero violations) and one negative control per rule.
-The pass rate drops after the re-run; that is the truth (the EU lists 16 findings for Greece).
+The pass rate drops after the re-run; that is the truth (the EU lists 16 findings for Greece). The first real run (2026-12-09, 1,214 datasets): **0 compliant** -- every dataset with an API has the
+export-wide defects (no endpointDescription, a distribution that is both download and API) and nearly all lack the most precise category; it moves only when the portal's export changes.
+**Second view: the EU tool's OWN definitions (`hvd_eu_tool.py`, `_HVD_CHECK_VERSION` 8).** The EU tool (data.europa.eu/apps/hvd-reporting-tool) is its own implementation of the rules and differs from the spec: it
+requires an English title/description (datasets AND APIs), counts only `dct:license` (not `dct:rights`), accepts six licence-mapping predicates (3.0.1 kept three), treats "no HVD-tagged API" as acceptable with a bulk
+download, and counts distributions / APIs / datasets as its unit. `evaluate(graph)` applies its 21 findings (16 issues + 5 "passing checks", quoted from its Findings tab 2026-12-08; "HVD-tagged" = cites the HVD
+regulation in applicableLegislation, an API also by hvdCategory; granular = nothing has the concept as skos:broader) -> `row["eu_findings"]`, summed in `summary.eu_tool` (`_hvd_summary_extra`, also for scoped users),
+shown in a collapsible three-column panel in the HVD tab (click = filter `eu_<id>`), and an "EU tool findings" Excel column. The module is self-contained (runs in spawned pool workers). NOT yet calibrated against the
+tool's "View affected datasets" lists -- do that for one or two findings before trusting a number. `tests/test_hvd_eu_tool.py`. UI note: a dataset's findings are a full-width row UNDER its summary row (they were an
+8%-wide last column that wrapped one word per line once the 3.0.1 messages got longer).
 
 ## DCAT-AP compliance = the EU's structural layer (2026-11-02, `_DCAT_CHECK_VERSION` 4)
 

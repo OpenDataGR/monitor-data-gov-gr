@@ -3203,7 +3203,7 @@ _HVD_CHECK_TIMEOUT = 30
 # that produced this cached result is now stale", only "the dataset changed".
 # A version bump forces every cached row to be treated as a miss once, so the
 # next run re-populates everything with the new/fixed shape.
-_HVD_CHECK_VERSION = 7   # 7: judged by the official DCAT-AP HVD 3.0.1 shapes (warnings no longer fail a dataset). 6: rows carry no_bulk_download (a distribution with a dcat:downloadURL is required). 5: licences read the DCAT-AP HVD way (see _license_status); a missing licence no longer flags
+_HVD_CHECK_VERSION = 8   # 8: rows carry eu_findings (the EU tool's own definitions, hvd_eu_tool.py). 7: judged by the official DCAT-AP HVD 3.0.1 shapes (warnings no longer fail a dataset). 6: rows carry no_bulk_download (a distribution with a dcat:downloadURL is required). 5: licences read the DCAT-AP HVD way (see _license_status); a missing licence no longer flags
 
 def _save_hvd_check_cache(result: dict) -> None: _save_check_cache("hvd", result)
 def _load_hvd_check_result(): return _load_check_result("hvd")
@@ -3503,6 +3503,8 @@ def _dedupe_shacl_details(entries: list) -> list:
     return deduped
 
 
+import hvd_eu_tool   # the EU HVD reporting tool's own findings (a second, tool-definition view beside the spec-based one)
+
 # The EU authority licence documents are merged into the graph so a licence can be recognised (_augment_with_vocab); DCAT-AP HVD 3.0.1's own
 # LicenseDocument shape then objects to THE EU'S document (it carries two skos:exactMatch, targets that are not typed skos:Concept). That is
 # vocabulary data we merged, not the provider's metadata, so results about those nodes are dropped.
@@ -3639,6 +3641,8 @@ def _hvd_check_one(name: str) -> dict:
         # distribution AT ALL (and require every distribution to be a bulk download OR an API, exactly one); a dataset none of whose distributions
         # has a dcat:downloadURL is reported here (a warning entry, a card, an icon, a filter, the export) but is NOT made non-compliant.
         no_bulk_download = not any(True for _ in graph.subjects(_DCAT_NS.downloadURL, None))
+        # The same dataset judged by the EU HVD reporting tool's OWN definitions (hvd_eu_tool.py): what the tool will report, beside the spec-based result.
+        eu_findings = {k: v for k, v in hvd_eu_tool.evaluate(graph).items() if v}
         details = _dedupe_shacl_details(violations + warnings)
         if no_bulk_download:
             details.append({"severity": "warning", "path": str(_DCAT_NS.downloadURL), "count": 1,
@@ -3654,6 +3658,7 @@ def _hvd_check_one(name: str) -> dict:
             "legal_citation_issue": legal_citation_issue,
             "no_api_access":        no_api_access,
             "no_bulk_download":     no_bulk_download,
+            "eu_findings":          eu_findings,
             "license_status":       _license_status(graph),
             "details":              details,
         }
@@ -3749,6 +3754,25 @@ def _hvd_augment_row(result: dict, d: dict) -> None:
     result["org_slug"] = d.get("org_slug", "")
     result["pkg_type"] = d.get("pkg_type") or "dataset"
     result["publisher_mismatch"] = _publisher_mismatch(result.get("publisher_name", ""), result["org_title"])
+
+
+def _hvd_summary_extra(checked: list) -> dict:
+    """{"eu_tool": {finding id: {"items": n, "datasets": m}}}: the EU HVD reporting tool's own findings (hvd_eu_tool.py) summed over the run --
+    `items` in the tool's unit (datasets / distributions / APIs), `datasets` = how many dataset rows carry the finding."""
+    eu: dict = {}
+    for r in checked:
+        for fid, n in (r.get("eu_findings") or {}).items():
+            e = eu.setdefault(fid, {"items": 0, "datasets": 0})
+            e["items"] += n
+            e["datasets"] += 1
+    return {"eu_tool": eu}
+
+
+def _eu_findings_text(d: dict) -> str:
+    """The row's EU-tool findings as readable text, in the tool's own order (for the Excel export)."""
+    found = d.get("eu_findings") or {}
+    return "; ".join(f"{label}" + (f" (x{found[fid]})" if found[fid] > 1 else "")
+                     for fid, _scope, label in hvd_eu_tool.FINDINGS if found.get(fid))
 
 
 def _hvd_finalize_datasets(checked: list) -> list:
@@ -4238,7 +4262,9 @@ _QUALITY_CHECKS = {
             ("license_status",       "License status",       lambda d: _HVD_LICENSE_STATUS_LABELS.get(d.get("license_status"), d.get("license_status") or "")),
             ("publisher_mismatch",   "Publisher mismatch",   lambda d: "Yes" if d.get("publisher_mismatch") else "No"),
             ("pkg_type",             "Type",                 lambda d: "Data service" if d.get("pkg_type") == "data-service" else "Dataset"),
+            ("eu_findings",          "EU tool findings",     _eu_findings_text),
         ],
+        "summary_extra": _hvd_summary_extra,
     },
     "dcat": {
         "status_model": DcatApCheckStatus, "stale_after": _DCAT_CHECK_STALE_AFTER,
@@ -4380,6 +4406,8 @@ def _load_check_result_for_user(check_type: str):
     }
     for key, predicate in cfg["summary_flag_fields"]:
         summary[key] = sum(1 for r in datasets if predicate(r))
+    if cfg.get("summary_extra"):
+        summary.update(cfg["summary_extra"](checked_rows))
     return {**result, "summary": summary, "datasets": datasets}
 
 
@@ -4689,6 +4717,8 @@ def _do_run_check(check_type: str) -> None:
         }
         for key, predicate in cfg["summary_flag_fields"]:
             summary[key] = sum(1 for r in checked if predicate(r))
+        if cfg.get("summary_extra"):
+            summary.update(cfg["summary_extra"](checked))
 
         result = {
             "summary":     summary,
