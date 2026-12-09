@@ -3311,10 +3311,10 @@ function _renderHvdMatrix(wrap, datasets) {
   const rowsHtml = shown.map(d => {
     const has = Array.isArray(d.details) && d.details.length > 0;
     const main = `<tr>
-        <td style="min-width:220px"><a href="#" onclick="openDatasetPanel('${esc(d.name)}');return false;" class="text-decoration-none">${esc(d.title)}</a>
+        <td style="width:250px;min-width:250px;max-width:250px;font-size:.85rem"><a href="#" onclick="openDatasetPanel('${esc(d.name)}');return false;" class="text-decoration-none">${esc(d.title)}</a>
           ${d.pkg_type === 'data-service' ? `<span class="badge bg-info bg-opacity-25 text-info-emphasis ms-1">${esc(t('quality.type_service'))}</span>` : ''}
           ${has ? `<a href="#" class="small text-muted ms-1" title="${esc(t('quality.hvd_details'))}" onclick="this.closest('tr').nextElementSibling.classList.toggle('d-none');return false;"><i class="bi bi-chevron-down"></i></a>` : ''}</td>
-        <td class="small text-muted text-truncate" style="max-width:170px" title="${esc(d.org_title || '')}">${esc(d.org_title || t('quality.hvd_unknown_org'))}</td>
+        <td class="small text-muted text-truncate" style="width:120px;max-width:120px" title="${esc(d.org_title || '')}">${esc(d.org_title || t('quality.hvd_unknown_org'))}</td>
         ${specCells(d)}
         ${HVD_MATRIX.map(([g, ids]) => ids.map((id, j) => cell(d, id, j === 0)).join('')).join('')}
       </tr>`;
@@ -3326,8 +3326,9 @@ function _renderHvdMatrix(wrap, datasets) {
     ? `<div class="text-center mt-2"><button class="btn btn-sm btn-outline-secondary" onclick="showMoreHvdMatrix()">${esc(t('hvd_ui.show_more').replace('{n}', fmt(sorted.length - shown.length)))}</button></div>` : '';
   wrap.innerHTML = `
     <div class="small text-muted mb-1">${esc(t('hvd_ui.showing').replace('{n}', fmt(shown.length)).replace('{total}', fmt(sorted.length)))}</div>
+    <style>.hvd-mx th,.hvd-mx td{padding-left:.15rem;padding-right:.15rem}.hvd-mx td:first-child,.hvd-mx th:first-child{padding-left:.5rem}</style>
     <div class="table-responsive" style="max-height:70vh">
-    <table class="table table-sm table-hover align-middle mb-0">
+    <table class="table table-sm table-hover align-middle mb-0 hvd-mx">
       <thead class="sticky-top bg-body">
         <tr><th rowspan="2" style="cursor:pointer" onclick="sortHvdMatrix('title')">${esc(t('quality.col_dataset'))}${arrow('title')}</th>
             <th rowspan="2" style="cursor:pointer" onclick="sortHvdMatrix('org')">${esc(t('quality.col_org'))}${arrow('org')}</th>${groupHead}</tr>
