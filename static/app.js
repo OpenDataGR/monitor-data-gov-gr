@@ -4255,24 +4255,33 @@ async function _loadQualityDetails(el, kind, name) {
   }
 }
 
+// The violation list is a full-width row UNDER its dataset's summary row (it was a last column of 9-15% width, where each message wrapped
+// one word per line and a row ran screens tall) -- same layout as the HVD table.
+function _qualityFindingsRow(d, kind, cols, indent, rowAttrs) {
+  const cell = _qualityDetailsCell(d, kind);
+  return cell ? `<tr${rowAttrs}><td colspan="${cols}" class="${indent ? 'ps-4 ' : ''}pt-0 pb-2">${cell}</td></tr>` : '';
+}
+
 function _dcatRowHtml(d, { indent = false, hidden = false, showOrg = false, reveal = false } = {}) {
+  const rowAttrs = `${hidden ? ' style="display:none"' : ''}${reveal ? ' class="just-revealed"' : ''}`;
+  const findings = _qualityFindingsRow(d, 'dcat', showOrg ? 5 : 4, indent, rowAttrs);
+  const nb = findings ? ' border-bottom-0' : '';
   return `
-      <tr${hidden ? ' style="display:none"' : ''}${reveal ? ' class="just-revealed"' : ''}>
-        <td${indent ? ' class="ps-4"' : ''}><a href="#" onclick="openDatasetPanel('${esc(d.name)}');return false;" class="text-decoration-none">${esc(d.title)}</a></td>
-        ${showOrg ? `<td class="text-muted small">${esc(d.org_title || t('quality.hvd_unknown_org'))}</td>` : ''}
-        <td>${d.conforms ? '' : `<span class="badge bg-danger" title="${esc(t('quality.hvd_non_conforming'))}">${d.violation_count}</span>`}</td>
-        <td>${d.structural_issue ? `<i class="bi bi-file-earmark-text text-warning" title="${esc(t('quality.dcat_structural_issue'))}"></i>` : ''}</td>
-        <td>${d.vocabulary_issue ? `<i class="bi bi-tags text-warning" title="${esc(t('quality.dcat_vocabulary_issue'))}"></i>` : ''}</td>
-        <td>${_qualityDetailsCell(d, 'dcat')}</td>
-      </tr>`;
+      <tr${rowAttrs}>
+        <td class="${indent ? 'ps-4' : ''}${nb}"><a href="#" onclick="openDatasetPanel('${esc(d.name)}');return false;" class="text-decoration-none">${esc(d.title)}</a></td>
+        ${showOrg ? `<td class="text-muted small${nb}">${esc(d.org_title || t('quality.hvd_unknown_org'))}</td>` : ''}
+        <td class="${nb}">${d.conforms ? '' : `<span class="badge bg-danger" title="${esc(t('quality.hvd_non_conforming'))}">${d.violation_count}</span>`}</td>
+        <td class="${nb}">${d.structural_issue ? `<i class="bi bi-file-earmark-text text-warning" title="${esc(t('quality.dcat_structural_issue'))}"></i>` : ''}</td>
+        <td class="${nb}">${d.vocabulary_issue ? `<i class="bi bi-tags text-warning" title="${esc(t('quality.dcat_vocabulary_issue'))}"></i>` : ''}</td>
+      </tr>${findings}`;
 }
 
 // See _hvdColgroup's comment -- same reasoning, matched to _dcatRowHtml's
 // own td order.
 function _dcatColgroup(showOrg) {
   return showOrg
-    ? '<colgroup><col style="width:34%"><col style="width:18%"><col style="width:11%"><col style="width:13%"><col style="width:13%"><col style="width:11%"></colgroup>'
-    : '<colgroup><col style="width:46%"><col style="width:14%"><col style="width:16%"><col style="width:15%"><col style="width:9%"></colgroup>';
+    ? '<colgroup><col style="width:40%"><col style="width:24%"><col style="width:12%"><col style="width:12%"><col style="width:12%"></colgroup>'
+    : '<colgroup><col style="width:52%"><col style="width:16%"><col style="width:16%"><col style="width:16%"></colgroup>';
 }
 
 function _dcatTableHead(showOrg) {
@@ -4284,7 +4293,6 @@ function _dcatTableHead(showOrg) {
         <th style="cursor:pointer" onclick="sortDcatTable('violation_count')">${t('quality.hvd_col_violations')}${dcatSortArrow('violation_count')}</th>
         <th style="cursor:pointer" onclick="sortDcatTable('structural_issue')">${t('quality.dcat_col_structural')}${dcatSortArrow('structural_issue')}</th>
         <th style="cursor:pointer" onclick="sortDcatTable('vocabulary_issue')">${t('quality.dcat_col_vocabulary')}${dcatSortArrow('vocabulary_issue')}</th>
-        <th></th>
       </tr></thead>`;
 }
 
@@ -4335,7 +4343,7 @@ function _renderDcatTable() {
     const reveal = orgTitle === revealKey;
     const groupRow = `
       <tr class="comm-group-row" style="cursor:pointer" onclick="toggleDcatOrg(${idx})">
-        <td colspan="5">
+        <td colspan="4">
           <div class="d-flex align-items-center gap-2">
             <i class="bi bi-chevron-${isExpanded ? 'down' : 'right'} text-muted small"></i>
             <span class="fw-semibold">${esc(orgTitle)}</span>
@@ -4648,21 +4656,23 @@ function collapseAllGeoDcat() {
 }
 
 function _geodcatRowHtml(d, { indent = false, hidden = false, showOrg = false, reveal = false } = {}) {
+  const rowAttrs = `${hidden ? ' style="display:none"' : ''}${reveal ? ' class="just-revealed"' : ''}`;
+  const findings = _qualityFindingsRow(d, 'geodcat', showOrg ? 3 : 2, indent, rowAttrs);
+  const nb = findings ? ' border-bottom-0' : '';
   return `
-      <tr${hidden ? ' style="display:none"' : ''}${reveal ? ' class="just-revealed"' : ''}>
-        <td${indent ? ' class="ps-4"' : ''}><a href="#" onclick="openDatasetPanel('${esc(d.name)}');return false;" class="text-decoration-none">${esc(d.title)}</a></td>
-        ${showOrg ? `<td class="text-muted small">${esc(d.org_title || t('quality.hvd_unknown_org'))}</td>` : ''}
-        <td>${d.conforms ? '' : `<span class="badge bg-danger" title="${esc(t('quality.hvd_non_conforming'))}">${d.violation_count}</span>`}</td>
-        <td>${_qualityDetailsCell(d, 'geodcat')}</td>
-      </tr>`;
+      <tr${rowAttrs}>
+        <td class="${indent ? 'ps-4' : ''}${nb}"><a href="#" onclick="openDatasetPanel('${esc(d.name)}');return false;" class="text-decoration-none">${esc(d.title)}</a></td>
+        ${showOrg ? `<td class="text-muted small${nb}">${esc(d.org_title || t('quality.hvd_unknown_org'))}</td>` : ''}
+        <td class="${nb}">${d.conforms ? '' : `<span class="badge bg-danger" title="${esc(t('quality.hvd_non_conforming'))}">${d.violation_count}</span>`}</td>
+      </tr>${findings}`;
 }
 
 // See _hvdColgroup's comment -- same reasoning, matched to _geodcatRowHtml's
 // own td order.
 function _geodcatColgroup(showOrg) {
   return showOrg
-    ? '<colgroup><col style="width:50%"><col style="width:24%"><col style="width:15%"><col style="width:11%"></colgroup>'
-    : '<colgroup><col style="width:70%"><col style="width:18%"><col style="width:12%"></colgroup>';
+    ? '<colgroup><col style="width:56%"><col style="width:28%"><col style="width:16%"></colgroup>'
+    : '<colgroup><col style="width:80%"><col style="width:20%"></colgroup>';
 }
 
 function _geodcatTableHead(showOrg) {
@@ -4672,7 +4682,6 @@ function _geodcatTableHead(showOrg) {
         <th style="cursor:pointer" onclick="sortGeoDcatTable('title')">${t('quality.col_dataset')}${geodcatSortArrow('title')}</th>
         ${showOrg ? `<th>${t('quality.col_org')}</th>` : ''}
         <th style="cursor:pointer" onclick="sortGeoDcatTable('violation_count')">${t('quality.hvd_col_violations')}${geodcatSortArrow('violation_count')}</th>
-        <th></th>
       </tr></thead>`;
 }
 
@@ -4723,7 +4732,7 @@ function _renderGeoDcatTable() {
     const reveal = orgTitle === revealKey;
     const groupRow = `
       <tr class="comm-group-row" style="cursor:pointer" onclick="toggleGeoDcatOrg(${idx})">
-        <td colspan="3">
+        <td colspan="2">
           <div class="d-flex align-items-center gap-2">
             <i class="bi bi-chevron-${isExpanded ? 'down' : 'right'} text-muted small"></i>
             <span class="fw-semibold">${esc(orgTitle)}</span>
