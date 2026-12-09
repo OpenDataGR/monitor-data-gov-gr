@@ -2366,6 +2366,11 @@ def _get_changelog(limit: int = 40) -> list:
                 parts = line.split("\x1f")
                 if len(parts) == 3:
                     entries.append({"sha": parts[0], "date": parts[1], "message": parts[2]})
+        if r.returncode != 0:
+            print(f"[changelog] git log failed ({r.returncode}): {r.stderr.strip()[:300]}", flush=True)
+        if not entries:
+            # a failure (or a repo mid-update during a deploy) must not stick for 5 minutes as "no entries"
+            return _changelog_cache["data"] or []
         _changelog_cache["data"]       = entries
         _changelog_cache["fetched_at"] = now
         return entries

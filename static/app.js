@@ -231,7 +231,7 @@ const TRANSLATIONS = {
     'quality.dcat_kpi_ok': 'Conforming', 'quality.dcat_checks_panel': 'All checks (click one to list the datasets that fail it)', 'quality.dcat_panel_status': 'Status',
     'quality.dcat_panel_props': 'Failing properties (datasets)', 'quality.dcat_panel_noprops': 'No property statistics yet: run the check.', 'quality.dcat_no_property': '(no property)',
     'quality.dcat_panel_rerun': 'Counts are from the last full run; per-dataset lists appear after the next run.',
-    'recheck.btn': 'Check again', 'recheck.hint': 'Re-validates only this dataset now. Use it after you changed the dataset in the portal.', 'recheck.running': 'Checking…',
+    'quality.hvd_none_for_you': 'No HVD-tagged datasets were found in the organizations you can see.', 'recheck.btn': 'Check again', 'recheck.hint': 'Re-validates only this dataset now. Use it after you changed the dataset in the portal.', 'recheck.running': 'Checking…',
     'recheck.done': 'Dataset re-checked', 'recheck.now_ok': 'No findings any more.', 'recheck.now_ok_gone': 'No findings any more, so it has left the list of non-conforming datasets.', 'recheck.still': 'Still {n} finding(s).', 'recheck.failed': 'Could not re-check',
     'fix.portal': 'portal', 'fix.portal_hint': 'Caused by how the portal exports the data (reported to the portal team). You cannot change it in the dataset form.',
     'fix.kpi': 'You can fix', 'fix.note': 'Findings tagged "portal" (grey) come from how the portal exports the data, not from what you entered, and are being fixed centrally. "You can fix" counts datasets with at least one finding you can change in the dataset form.',
@@ -984,7 +984,7 @@ const TRANSLATIONS = {
     'quality.dcat_kpi_ok': 'Συμμορφούμενα', 'quality.dcat_checks_panel': 'Όλοι οι έλεγχοι (κλικ για να δείτε τα σύνολα που αποτυγχάνουν)', 'quality.dcat_panel_status': 'Κατάσταση',
     'quality.dcat_panel_props': 'Ιδιότητες που αποτυγχάνουν (σύνολα δεδομένων)', 'quality.dcat_panel_noprops': 'Δεν υπάρχουν ακόμη στατιστικά ιδιοτήτων: εκτελέστε τον έλεγχο.', 'quality.dcat_no_property': '(χωρίς ιδιότητα)',
     'quality.dcat_panel_rerun': 'Οι αριθμοί προέρχονται από την τελευταία πλήρη εκτέλεση· οι λίστες ανά σύνολο εμφανίζονται μετά την επόμενη εκτέλεση.',
-    'recheck.btn': 'Νέος έλεγχος', 'recheck.hint': 'Ελέγχει ξανά μόνο αυτό το σύνολο τώρα. Χρησιμοποιήστε το αφού αλλάξετε το σύνολο στην πύλη.', 'recheck.running': 'Έλεγχος…',
+    'quality.hvd_none_for_you': 'Δεν βρέθηκαν σύνολα δεδομένων με σήμανση HVD στους οργανισμούς που βλέπετε.', 'recheck.btn': 'Νέος έλεγχος', 'recheck.hint': 'Ελέγχει ξανά μόνο αυτό το σύνολο τώρα. Χρησιμοποιήστε το αφού αλλάξετε το σύνολο στην πύλη.', 'recheck.running': 'Έλεγχος…',
     'recheck.done': 'Το σύνολο ελέγχθηκε ξανά', 'recheck.now_ok': 'Δεν υπάρχουν πλέον ευρήματα.', 'recheck.now_ok_gone': 'Δεν υπάρχουν πλέον ευρήματα, οπότε έφυγε από τη λίστα των μη συμμορφούμενων.', 'recheck.still': 'Παραμένουν {n} ευρήματα.', 'recheck.failed': 'Ο νέος έλεγχος δεν ήταν δυνατός',
     'fix.portal': 'πύλη', 'fix.portal_hint': 'Οφείλεται στον τρόπο που η πύλη εξάγει τα δεδομένα (έχει αναφερθεί στην ομάδα της πύλης). Δεν αλλάζει από τη φόρμα του συνόλου δεδομένων.',
     'fix.kpi': 'Διορθώνονται από εσάς', 'fix.note': 'Τα ευρήματα με την ένδειξη «πύλη» (γκρι) οφείλονται στον τρόπο που η πύλη εξάγει τα δεδομένα και όχι σε όσα καταχωρίσατε, και διορθώνονται κεντρικά. Το «Διορθώνονται από εσάς» μετρά τα σύνολα με τουλάχιστον ένα εύρημα που αλλάζει από τη φόρμα του συνόλου δεδομένων.',
@@ -3789,8 +3789,12 @@ function _renderHvdCheck(result) {
     : '';
 
   if (!result.datasets.length) {
-    show('hvdCheckResults').innerHTML = partialNote + cardsHtml + cacheNote + failedNote +
-      `<p class="text-success small mb-0"><i class="bi bi-check-circle me-1"></i>${t('quality.hvd_all_clean')}</p>`;
+    // nothing to list: either nothing was checked (e.g. an organization with no HVD-tagged datasets) or everything is clean
+    const emptyNote = !s.checked
+      ? `<p class="text-muted small mb-0"><i class="bi bi-info-circle me-1"></i>${esc(t('quality.hvd_none_for_you'))}</p>`
+      : `<p class="text-success small mb-0"><i class="bi bi-check-circle me-1"></i>${t('quality.hvd_all_clean')}</p>`;
+    show('hvdCheckResults').innerHTML = partialNote + cardsHtml + cacheNote + failedNote + emptyNote;
+    _renderHvdKpis();
     _renderHvdSummaryCards();
     _hvdPlaceSearch(_hvdUi === 'eu');
     return;
@@ -12339,7 +12343,7 @@ async function openChangelog() {
   if (_changelogLoaded) return;
   try {
     const entries = await fetch(API_BASE + 'api/changelog').then(r => r.json());
-    _changelogLoaded = true;
+    _changelogLoaded = entries.length > 0;   // an empty answer is retried on the next click
     const body = document.getElementById('changelogBody');
     body.innerHTML = entries.length
       ? `<ul class="list-unstyled mb-0">${entries.map(e => `
