@@ -265,9 +265,13 @@ const TRANSLATIONS = {
     'quality.hvd_legal_issue': 'Legal citation not linked',
     'quality.hvd_no_api': 'No API access',
     'quality.hvd_no_bulk': 'No bulk download (recommended)',
+    'hvd_ui.title': 'HVD compliance: DCAT-AP HVD 3.0.1 spec + EU reporting tool', 'hvd_ui.scope_spec': 'Spec (3.0.1)',
+    'hvd_m.non_conforming': 'Violations', 'hvd_m.legal_citation_issue': 'Legal citation', 'hvd_m.no_api_access': 'API access', 'hvd_m.license_issue': 'Licence', 'hvd_m.publisher_mismatch': 'Publisher',
+    'hvd_ui.spec_non_conforming': 'Violations of the DCAT-AP HVD 3.0.1 shapes', 'hvd_ui.spec_legal_citation_issue': 'Legal citation (applicableLegislation) missing or not an ELI IRI',
+    'hvd_ui.spec_no_api_access': 'No data service (API access)', 'hvd_ui.spec_license_issue': 'Licence missing or not open', 'hvd_ui.spec_publisher_mismatch': 'Publisher differs from the CKAN organization',
     'hvd_ui.eu': 'EU tool view', 'hvd_ui.spec': 'Spec view (DCAT-AP HVD 3.0.1)', 'hvd_ui.check': 'Check', 'hvd_ui.all_checks': 'All checks',
     'hvd_ui.kpi_clean': 'No EU-tool findings', 'hvd_ui.kpi_findings': 'With EU-tool findings', 'hvd_ui.kpi_spec': 'Compliant with the spec',
-    'hvd_ui.legend': 'One row per dataset, one column per EU-tool check: ✗ = finding (small number = how many distributions/APIs), ✓ = fine. The number under a column is how many datasets fail it; click a column to list them.',
+    'hvd_ui.legend': 'One row per dataset: the spec result (DCAT-AP HVD 3.0.1) and the EU reporting tool’s checks side by side: ✗ = finding (small number = how many distributions/APIs), ✓ = fine. The number under a column is how many datasets fail it; click a column to list them.',
     'hvd_ui.show_more': 'Show {n} more', 'hvd_ui.showing': 'Showing {n} of {total} datasets',
     'hvd_m.dataset_no_en_title': 'English title', 'hvd_m.dataset_no_en_description': 'English descr.', 'hvd_m.dataset_no_hvd_category': 'Category',
     'hvd_m.dataset_no_granular_category': 'Detailed cat.', 'hvd_m.dataset_no_hvd_distribution': 'Distribution', 'hvd_m.dataset_no_hvd_api': 'API',
@@ -978,9 +982,13 @@ const TRANSLATIONS = {
     'quality.hvd_legal_issue': 'Μη συνδεδεμένη νομική αναφορά',
     'quality.hvd_no_api': 'Χωρίς πρόσβαση API',
     'quality.hvd_no_bulk': 'Χωρίς μαζική λήψη (προτείνεται)',
+    'hvd_ui.title': 'Συμμόρφωση HVD: προδιαγραφή DCAT-AP HVD 3.0.1 + εργαλείο αναφοράς ΕΕ', 'hvd_ui.scope_spec': 'Προδιαγραφή (3.0.1)',
+    'hvd_m.non_conforming': 'Παραβιάσεις', 'hvd_m.legal_citation_issue': 'Νομική αναφορά', 'hvd_m.no_api_access': 'Πρόσβαση API', 'hvd_m.license_issue': 'Άδεια', 'hvd_m.publisher_mismatch': 'Εκδότης',
+    'hvd_ui.spec_non_conforming': 'Παραβιάσεις των shapes DCAT-AP HVD 3.0.1', 'hvd_ui.spec_legal_citation_issue': 'Η νομική αναφορά (applicableLegislation) λείπει ή δεν είναι ELI IRI',
+    'hvd_ui.spec_no_api_access': 'Χωρίς υπηρεσία δεδομένων (πρόσβαση API)', 'hvd_ui.spec_license_issue': 'Η άδεια λείπει ή δεν είναι ανοιχτή', 'hvd_ui.spec_publisher_mismatch': 'Ο εκδότης διαφέρει από τον οργανισμό στο CKAN',
     'hvd_ui.eu': 'Προβολή εργαλείου ΕΕ', 'hvd_ui.spec': 'Προβολή προδιαγραφής (DCAT-AP HVD 3.0.1)', 'hvd_ui.check': 'Έλεγχος', 'hvd_ui.all_checks': 'Όλοι οι έλεγχοι',
     'hvd_ui.kpi_clean': 'Χωρίς ευρήματα εργαλείου ΕΕ', 'hvd_ui.kpi_findings': 'Με ευρήματα εργαλείου ΕΕ', 'hvd_ui.kpi_spec': 'Συμμορφούμενα με την προδιαγραφή',
-    'hvd_ui.legend': 'Μία γραμμή ανά σύνολο δεδομένων, μία στήλη ανά έλεγχο του εργαλείου ΕΕ: ✗ = εύρημα (ο μικρός αριθμός δείχνει πόσες διανομές/APIs), ✓ = εντάξει. Ο αριθμός κάτω από τη στήλη είναι πόσα σύνολα αποτυγχάνουν· κάντε κλικ στη στήλη για να τα δείτε.',
+    'hvd_ui.legend': 'Μία γραμμή ανά σύνολο δεδομένων: το αποτέλεσμα της προδιαγραφής (DCAT-AP HVD 3.0.1) και οι έλεγχοι του εργαλείου αναφοράς ΕΕ δίπλα-δίπλα: ✗ = εύρημα (ο μικρός αριθμός δείχνει πόσες διανομές/APIs), ✓ = εντάξει. Ο αριθμός κάτω από τη στήλη είναι πόσα σύνολα αποτυγχάνουν· κάντε κλικ στη στήλη για να τα δείτε.',
     'hvd_ui.show_more': 'Εμφάνιση άλλων {n}', 'hvd_ui.showing': 'Εμφανίζονται {n} από {total} σύνολα δεδομένων',
     'hvd_m.dataset_no_en_title': 'Αγγλ. τίτλος', 'hvd_m.dataset_no_en_description': 'Αγγλ. περιγρ.', 'hvd_m.dataset_no_hvd_category': 'Κατηγορία',
     'hvd_m.dataset_no_granular_category': 'Αναλυτική κατ.', 'hvd_m.dataset_no_hvd_distribution': 'Διανομή', 'hvd_m.dataset_no_hvd_api': 'API',
@@ -3180,7 +3188,7 @@ HVD_EU_FINDINGS.forEach(([id]) => { HVD_FILTER_PREDICATES['eu_' + id] = d => !!(
 
 // The EU-style view (default): one row per dataset, one column per EU-tool check, grouped like the EU tool (Dataset / Distribution / API).
 // The spec-based view (cards + issue table) stays one click away.
-let _hvdUi = localStorage.getItem('hvd_ui') === 'spec' ? 'spec' : 'eu';
+let _hvdUi = 'eu';   // the integrated matrix is the only view now; the old cards/table code below is unused and can be removed
 let _hvdMxSort = 'fails', _hvdMxDir = 'desc', _hvdMxLimit = 200;
 const HVD_MATRIX = [
   ['dataset', ['dataset_no_en_title', 'dataset_no_en_description', 'dataset_no_hvd_category', 'dataset_no_granular_category', 'dataset_no_hvd_distribution', 'dataset_no_hvd_api']],
@@ -3188,6 +3196,16 @@ const HVD_MATRIX = [
   ['api', ['api_no_endpoint_description', 'api_no_contact_point', 'api_no_en_title', 'api_no_granular_category', 'api_no_licence', 'api_not_open_licence']],
 ];
 const _hvdMxIds = HVD_MATRIX.flatMap(g => g[1]);
+// The spec-based result (DCAT-AP HVD 3.0.1 shapes) as a column group of the same matrix: [filter key, failing count for a dataset].
+const HVD_SPEC_COLS = [
+  ['non_conforming',      d => d.conforms ? 0 : (d.violation_count || 1)],
+  ['legal_citation_issue', d => d.legal_citation_issue ? 1 : 0],
+  ['no_api_access',        d => d.no_api_access ? 1 : 0],
+  ['license_issue',        d => d.license_status && d.license_status !== 'open' ? 1 : 0],
+  ['publisher_mismatch',   d => d.publisher_mismatch ? 1 : 0],
+];
+HVD_FILTER_PREDICATES['license_issue'] = d => !!d.license_status && d.license_status !== 'open';
+const _hvdAllFails = d => _hvdMxFails(d) + HVD_SPEC_COLS.reduce((n, [, f]) => n + (f(d) ? 1 : 0), 0);
 const _hvdMxFails = d => _hvdMxIds.reduce((n, id) => n + ((d.eu_findings && d.eu_findings[id]) ? 1 : 0), 0);
 
 // The results search box lives in index.html; the EU view shows it in its own filter row. It is moved out of the results area BEFORE
@@ -3223,7 +3241,7 @@ function _hvdEuHeaderHtml(s) {
   return `
     <div class="mb-3">
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        ${_hvdUiSwitchHtml()}
+        <div class="fw-semibold">${esc(t('hvd_ui.title'))}</div>
         <div class="d-flex align-items-center gap-2">${sel}
           <button type="button" class="btn btn-sm btn-link text-muted text-decoration-none" onclick="clearHvdCardFilters()"><i class="bi bi-x-circle me-1"></i>${esc(t('filters.clear'))}</button></div>
       </div>
@@ -3259,15 +3277,26 @@ function _renderHvdMatrix(wrap, datasets) {
   const cmp = {
     title: (a, b) => a.title.localeCompare(b.title),
     org:   (a, b) => (a.org_title || '').localeCompare(b.org_title || ''),
-    fails: (a, b) => _hvdMxFails(a) - _hvdMxFails(b) || a.title.localeCompare(b.title) * -1,
+    fails: (a, b) => _hvdAllFails(a) - _hvdAllFails(b) || a.title.localeCompare(b.title) * -1,
   }[_hvdMxSort];
   const sorted = [...datasets].sort((a, b) => dir * cmp(a, b));
   const shown = sorted.slice(0, _hvdMxLimit);
   const arrow = c => _hvdMxSort === c ? (_hvdMxDir === 'asc' ? ' ↑' : ' ↓') : '';
   const allFail = new Set();   // columns every checked dataset fails: shown muted so they don't drown the ones that tell rows apart
-  const groupHead = HVD_MATRIX.map(([g, ids], i) =>
+  const specCount = Object.fromEntries(HVD_SPEC_COLS.map(([k, f]) => [k, (_hvdLastResult.datasets || []).filter(d => f(d)).length]));
+  const specGroupHead = `<th colspan="${HVD_SPEC_COLS.length}" class="text-center small text-uppercase text-muted">${esc(t('hvd_ui.scope_spec'))}</th>`;
+  const specColHead = HVD_SPEC_COLS.map(([k], j) => {
+    const active = _hvdActiveFilters.has(k), n = specCount[k];
+    return `<th class="text-center small fw-normal ${active ? 'bg-primary bg-opacity-25' : ''}" style="cursor:pointer;font-size:.72rem;line-height:1.1" title="${esc(t('hvd_ui.spec_' + k))}"
+              onclick="toggleHvdCardFilter('${k}')">${esc(t('hvd_m.' + k))}<div class="${n ? 'text-danger' : 'text-success'} fw-semibold">${fmt(n)}</div></th>`;
+  }).join('');
+  const specCells = d => HVD_SPEC_COLS.map(([k, f]) => {
+    const n = f(d);
+    return `<td class="text-center">${n ? `<span class="text-danger fw-semibold" title="${esc(t('hvd_ui.spec_' + k))}">✗${n > 1 ? `<sup>${n}</sup>` : ''}</span>` : '<span class="text-success opacity-50">✓</span>'}</td>`;
+  }).join('');
+  const groupHead = specGroupHead + HVD_MATRIX.map(([g, ids], i) =>
     `<th colspan="${ids.length}" class="text-center small text-uppercase text-muted ${i ? 'border-start' : ''}">${esc(t('hvd_eu.scope_' + g))}</th>`).join('');
-  const colHead = HVD_MATRIX.map(([g, ids]) => ids.map((id, j) => {
+  const colHead = specColHead + HVD_MATRIX.map(([g, ids]) => ids.map((id, j) => {
     const active = _hvdActiveFilters.has('eu_' + id), n = eu[id] ? eu[id].datasets : 0;
     if (n && n >= _hvdLastResult.summary.checked) allFail.add(id);
     return `<th class="text-center small fw-normal ${j === 0 ? 'border-start' : ''} ${active ? 'bg-primary bg-opacity-25' : ''}" style="cursor:pointer;font-size:.72rem;line-height:1.1${allFail.has(id) ? ';opacity:.55' : ''}"
@@ -3286,9 +3315,10 @@ function _renderHvdMatrix(wrap, datasets) {
           ${d.pkg_type === 'data-service' ? `<span class="badge bg-info bg-opacity-25 text-info-emphasis ms-1">${esc(t('quality.type_service'))}</span>` : ''}
           ${has ? `<a href="#" class="small text-muted ms-1" title="${esc(t('quality.hvd_details'))}" onclick="this.closest('tr').nextElementSibling.classList.toggle('d-none');return false;"><i class="bi bi-chevron-down"></i></a>` : ''}</td>
         <td class="small text-muted text-truncate" style="max-width:170px" title="${esc(d.org_title || '')}">${esc(d.org_title || t('quality.hvd_unknown_org'))}</td>
+        ${specCells(d)}
         ${HVD_MATRIX.map(([g, ids]) => ids.map((id, j) => cell(d, id, j === 0)).join('')).join('')}
       </tr>`;
-    const det = has ? `<tr class="d-none"><td colspan="${2 + _hvdMxIds.length}" class="bg-body-tertiary"><ul class="small mb-0 ps-3">${d.details.map(v =>
+    const det = has ? `<tr class="d-none"><td colspan="${2 + HVD_SPEC_COLS.length + _hvdMxIds.length}" class="bg-body-tertiary"><ul class="small mb-0 ps-3">${d.details.map(v =>
       `<li class="${v.severity === 'violation' ? 'text-danger' : 'text-warning'}">${esc(v.message)}${v.count > 1 ? ` ×${v.count}` : ''}</li>`).join('')}</ul></td></tr>` : '';
     return main + det;
   }).join('');
@@ -3342,7 +3372,7 @@ function _hvdFiltersIfToggled(key) {
 function _hvdFilteredDatasets(filters) {
   const source = _hvdLastResult?.datasets || [];
   // "Compliant" (and any EU-tool finding, which a spec-compliant dataset can carry too) lifts the default hiding of unflagged datasets.
-  const showAll = filters.has('compliant') || [...filters].some(k => k.startsWith('eu_'));
+  const showAll = _hvdUi === 'eu' || filters.has('compliant') || [...filters].some(k => k.startsWith('eu_'));
   let list = showAll ? source : source.filter(d => d.flagged !== false);
   if (filters.size) list = list.filter(d => [...filters].every(key => HVD_FILTER_PREDICATES[key](d)));
   const q = _ns(show('hvdResultsSearchInput')?.value || '').trim();
