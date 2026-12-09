@@ -169,8 +169,9 @@ def test_the_dcat_and_geodcat_rows_fetch_their_details_when_expanded():
     src = (Path(__file__).parent.parent / "static" / "app.js").read_text(encoding="utf-8")
     assert "function toggleDcatRow" in src and "function toggleGeoDcatRow" in src
     assert "api/quality/dcat-check/details?name=" in src and "api/quality/geodcat-check/details?name=" in src
-    rows = src[src.index("function _dcatRowHtml"):src.index("function _dcatColgroup")]
-    assert "d.details.map" not in rows                      # the row template must not assume details are in the stored result
+    table = src[src.index("function _renderDcatTable"):]
+    table = table[:table.index("\nfunction ", 10)]
+    assert "d.details.map" not in table and "Array.isArray(d.details)" in table   # the row must not assume details are in the stored result
 
 
 def test_a_slim_row_lists_the_properties_it_fails_so_the_ui_can_filter_by_property():
