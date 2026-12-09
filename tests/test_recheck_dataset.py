@@ -54,7 +54,7 @@ def test_a_fixed_dataset_leaves_the_non_conforming_list_and_the_numbers_move(app
     _login(c, _scoped())
     r = c.post("/api/quality/dcat-check/recheck", json={"name": "fixed-one"})
     assert r.status_code == 200, r.get_data(as_text=True)[:300]
-    assert r.get_json()["conforms"] is True
+    assert r.get_json()["conforms"] is True and r.get_json()["title"] == "fixed-one"   # the UI names the dataset in its message
 
     blob = json.loads(DcatApCheckCache.query.get(1).data_json)
     assert [d["name"] for d in blob["datasets"]] == ["other-bad"]                     # conforming rows are not listed

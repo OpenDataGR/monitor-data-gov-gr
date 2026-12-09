@@ -4948,7 +4948,7 @@ def recheck_dataset(check_type):
     cfg["augment_row"](result, d)
     _persist_checked_rows(cfg, {name: d["org_slug"]}, [(name, d["metadata_modified"], result)])
     _patch_check_blob(check_type, cfg, result, old_result)
-    return jsonify({"ok": True, "name": name, "conforms": bool(result.get("conforms")), "violation_count": result.get("violation_count", 0)})
+    return jsonify({"ok": True, "name": name, "title": result.get("title") or name, "conforms": bool(result.get("conforms")), "violation_count": result.get("violation_count", 0)})
 
 
 @app.route("/api/quality/<check_type>-check/export")

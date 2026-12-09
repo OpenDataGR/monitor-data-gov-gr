@@ -232,7 +232,7 @@ const TRANSLATIONS = {
     'quality.dcat_panel_props': 'Failing properties (datasets)', 'quality.dcat_panel_noprops': 'No property statistics yet: run the check.', 'quality.dcat_no_property': '(no property)',
     'quality.dcat_panel_rerun': 'Counts are from the last full run; per-dataset lists appear after the next run.',
     'recheck.btn': 'Check again', 'recheck.hint': 'Re-validates only this dataset now. Use it after you changed the dataset in the portal.', 'recheck.running': 'Checking…',
-    'recheck.done': 'Dataset re-checked', 'recheck.now_ok': 'No findings any more.', 'recheck.still': 'Still {n} finding(s).', 'recheck.failed': 'Could not re-check',
+    'recheck.done': 'Dataset re-checked', 'recheck.now_ok': 'No findings any more.', 'recheck.now_ok_gone': 'No findings any more, so it has left the list of non-conforming datasets.', 'recheck.still': 'Still {n} finding(s).', 'recheck.failed': 'Could not re-check',
     'fix.portal': 'portal', 'fix.portal_hint': 'Caused by how the portal exports the data (reported to the portal team). You cannot change it in the dataset form.',
     'fix.kpi': 'You can fix', 'fix.note': 'Findings tagged "portal" (grey) come from how the portal exports the data, not from what you entered, and are being fixed centrally. "You can fix" counts datasets with at least one finding you can change in the dataset form.',
     'how.dataset_no_en_title': "Add an English title to the dataset, besides the Greek one.",
@@ -985,7 +985,7 @@ const TRANSLATIONS = {
     'quality.dcat_panel_props': 'Ιδιότητες που αποτυγχάνουν (σύνολα δεδομένων)', 'quality.dcat_panel_noprops': 'Δεν υπάρχουν ακόμη στατιστικά ιδιοτήτων: εκτελέστε τον έλεγχο.', 'quality.dcat_no_property': '(χωρίς ιδιότητα)',
     'quality.dcat_panel_rerun': 'Οι αριθμοί προέρχονται από την τελευταία πλήρη εκτέλεση· οι λίστες ανά σύνολο εμφανίζονται μετά την επόμενη εκτέλεση.',
     'recheck.btn': 'Νέος έλεγχος', 'recheck.hint': 'Ελέγχει ξανά μόνο αυτό το σύνολο τώρα. Χρησιμοποιήστε το αφού αλλάξετε το σύνολο στην πύλη.', 'recheck.running': 'Έλεγχος…',
-    'recheck.done': 'Το σύνολο ελέγχθηκε ξανά', 'recheck.now_ok': 'Δεν υπάρχουν πλέον ευρήματα.', 'recheck.still': 'Παραμένουν {n} ευρήματα.', 'recheck.failed': 'Ο νέος έλεγχος δεν ήταν δυνατός',
+    'recheck.done': 'Το σύνολο ελέγχθηκε ξανά', 'recheck.now_ok': 'Δεν υπάρχουν πλέον ευρήματα.', 'recheck.now_ok_gone': 'Δεν υπάρχουν πλέον ευρήματα, οπότε έφυγε από τη λίστα των μη συμμορφούμενων.', 'recheck.still': 'Παραμένουν {n} ευρήματα.', 'recheck.failed': 'Ο νέος έλεγχος δεν ήταν δυνατός',
     'fix.portal': 'πύλη', 'fix.portal_hint': 'Οφείλεται στον τρόπο που η πύλη εξάγει τα δεδομένα (έχει αναφερθεί στην ομάδα της πύλης). Δεν αλλάζει από τη φόρμα του συνόλου δεδομένων.',
     'fix.kpi': 'Διορθώνονται από εσάς', 'fix.note': 'Τα ευρήματα με την ένδειξη «πύλη» (γκρι) οφείλονται στον τρόπο που η πύλη εξάγει τα δεδομένα και όχι σε όσα καταχωρίσατε, και διορθώνονται κεντρικά. Το «Διορθώνονται από εσάς» μετρά τα σύνολα με τουλάχιστον ένα εύρημα που αλλάζει από τη φόρμα του συνόλου δεδομένων.',
     'how.dataset_no_en_title': "Προσθέστε αγγλικό τίτλο στο σύνολο δεδομένων, εκτός από τον ελληνικό.",
@@ -3424,7 +3424,7 @@ function _renderHvdMatrix(wrap, datasets) {
           return `<li class="${v.severity === 'violation' ? 'text-danger' : 'text-warning'}" title="${esc(m)}">${esc(short)}${v.count > 1 ? ` ×${v.count}` : ''}</li>`;
         }).join('')}</ul></details>` : '';
   const rowsHtml = shown.map(d => `
-      <tr style="cursor:pointer" onclick="this.nextElementSibling.classList.toggle('d-none');this.querySelector('.bi').classList.toggle('bi-chevron-down');this.querySelector('.bi').classList.toggle('bi-chevron-up')">
+      <tr data-name="${esc(d.name)}" style="cursor:pointer" onclick="this.nextElementSibling.classList.toggle('d-none');this.querySelector('.bi').classList.toggle('bi-chevron-down');this.querySelector('.bi').classList.toggle('bi-chevron-up')">
         <td><a href="#" onclick="event.stopPropagation();openDatasetPanel('${esc(d.name)}');return false;" class="text-decoration-none">${esc(d.title)}</a>
           ${d.pkg_type === 'data-service' ? `<span class="badge bg-info bg-opacity-25 text-info-emphasis ms-1">${esc(t('quality.type_service'))}</span>` : ''}</td>
         <td class="small text-muted text-truncate" style="max-width:200px" title="${esc(d.org_title || '')}">${esc(d.org_title || t('quality.hvd_unknown_org'))}</td>
@@ -4130,9 +4130,9 @@ function _fixNoteHtml() {
 // ── "Check this dataset again" ── an owner who fixed a dataset in the portal sees the new result without waiting for a whole run.
 // Re-validates only that dataset on the server, then reloads the list keeping the filters and the search text.
 const _QUALITY_UI = {
-  hvd:    { filters: () => _hvdActiveFilters,    set: f => { _hvdActiveFilters = f; },    render: r => _renderHvdCheck(r),    table: () => _renderHvdTable(),    search: 'hvdResultsSearchInput' },
-  dcat:   { filters: () => _dcatActiveFilters,   set: f => { _dcatActiveFilters = f; },   render: r => _renderDcatCheck(r),   table: () => _renderDcatTable(),   search: 'dcatResultsSearchInput' },
-  geodcat:{ filters: () => _geodcatActiveFilters, set: f => { _geodcatActiveFilters = f; }, render: r => _renderGeoDcatCheck(r), table: () => _renderGeoDcatTable(), search: 'geodcatResultsSearchInput' },
+  hvd:    { limit: n => { _hvdMxLimit = n; }, getLimit: () => _hvdMxLimit, wrap: 'hvdTableWrap', filters: () => _hvdActiveFilters,    set: f => { _hvdActiveFilters = f; },    render: r => _renderHvdCheck(r),    table: () => _renderHvdTable(),    search: 'hvdResultsSearchInput' },
+  dcat:   { limit: n => { _dcatLimit = n; }, getLimit: () => _dcatLimit, wrap: 'dcatTableWrap', filters: () => _dcatActiveFilters,   set: f => { _dcatActiveFilters = f; },   render: r => _renderDcatCheck(r),   table: () => _renderDcatTable(),   search: 'dcatResultsSearchInput' },
+  geodcat:{ limit: n => { _geodcatLimit = n; }, getLimit: () => _geodcatLimit, wrap: 'geodcatTableWrap', filters: () => _geodcatActiveFilters, set: f => { _geodcatActiveFilters = f; }, render: r => _renderGeoDcatCheck(r), table: () => _renderGeoDcatTable(), search: 'geodcatResultsSearchInput' },
 };
 
 function _recheckBtnHtml(kind, name) {
@@ -4148,10 +4148,32 @@ async function recheckQualityDataset(kind, name, btn) {
     const r = await fetch(API_BASE + `api/quality/${kind}-check/recheck`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.error || r.status);
-    const u = _QUALITY_UI[kind], keep = new Set(u.filters()), q = show(u.search).value;
+    const u = _QUALITY_UI[kind], keep = new Set(u.filters()), q = show(u.search).value, scrollY = window.scrollY, limit = u.getLimit();
     const res = await fetch(API_BASE + `api/quality/${kind}-check`).then(x => x.json());
-    if (res.result) { u.render(res.result); u.set(keep); show(u.search).value = q; u.table(); }
-    showToast(t('recheck.done'), data.conforms ? t('recheck.now_ok') : t('recheck.still').replace('{n}', data.violation_count));
+    let where = 'gone';   // gone = no longer in the list (a conforming DCAT-AP / GeoDCAT-AP dataset is not listed)
+    if (res.result) {
+      u.render(res.result); u.set(keep); show(u.search).value = q;
+      const listed = (res.result.datasets || []).some(d => d.name === name);
+      if (listed) {
+        // keep the row on screen: widen the page (it may now sort beyond the first 200), open it, scroll to it, flash it
+        let lim = Math.max(limit, 200);
+        for (let i = 0; i < 8; i++) {
+          u.limit(lim); u.table();
+          const tr = [...document.querySelectorAll(`#${u.wrap} tr[data-name]`)].find(r => r.dataset.name === name);
+          if (tr) {
+            tr.click();
+            tr.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            tr.style.transition = 'background .4s'; tr.style.background = 'rgba(13,110,253,.28)';
+            setTimeout(() => { tr.style.background = ''; }, 3000);
+            where = 'here'; break;
+          }
+          lim *= 2;
+        }
+      } else { u.limit(Math.max(limit, 200)); u.table(); window.scrollTo(0, scrollY); }
+    }
+    const title = data.title || name;
+    showToast(`${t('recheck.done')}: ${title}`, where === 'gone' && data.conforms ? t('recheck.now_ok_gone')
+      : data.conforms ? t('recheck.now_ok') : t('recheck.still').replace('{n}', data.violation_count));
   } catch (e) {
     showToast(t('recheck.failed'), e.message);
     btn.disabled = false; btn.innerHTML = label;
@@ -4575,7 +4597,7 @@ function _renderDcatTable() {
       <div class="${n ? 'text-danger' : 'text-success'} fw-semibold" style="font-size:.72rem">${fmt(n)} / ${fmt(all.length)}</div></th>`;
   const flag = (on, title) => on ? `<span class="badge bg-danger bg-opacity-75" title="${esc(title)}">✗</span>` : '<span class="text-success opacity-75">✓</span>';
   const rows = shown.map(d => `
-      <tr style="cursor:pointer" onclick="toggleDcatRow(this, '${esc(d.name)}')">
+      <tr data-name="${esc(d.name)}" style="cursor:pointer" onclick="toggleDcatRow(this, '${esc(d.name)}')">
         <td><a href="#" onclick="event.stopPropagation();openDatasetPanel('${esc(d.name)}');return false;" class="text-decoration-none">${esc(d.title)}</a>
           ${d.pkg_type === 'data-service' ? `<span class="badge bg-info bg-opacity-25 text-info-emphasis ms-1">${esc(t('quality.type_service'))}</span>` : ''}</td>
         <td class="small text-muted text-truncate" style="max-width:200px" title="${esc(d.org_title || '')}">${esc(d.org_title || t('quality.hvd_unknown_org'))}</td>
@@ -4937,7 +4959,7 @@ function _renderGeoDcatTable() {
   const all = _geodcatLastResult.datasets;
   const nBad = all.filter(d => !d.conforms).length;
   const rows = shown.map(d => `
-      <tr style="cursor:pointer" onclick="toggleGeoDcatRow(this, '${esc(d.name)}')">
+      <tr data-name="${esc(d.name)}" style="cursor:pointer" onclick="toggleGeoDcatRow(this, '${esc(d.name)}')">
         <td><a href="#" onclick="event.stopPropagation();openDatasetPanel('${esc(d.name)}');return false;" class="text-decoration-none">${esc(d.title)}</a>
           ${d.pkg_type === 'data-service' ? `<span class="badge bg-info bg-opacity-25 text-info-emphasis ms-1">${esc(t('quality.type_service'))}</span>` : ''}</td>
         <td class="small text-muted text-truncate" style="max-width:200px" title="${esc(d.org_title || '')}">${esc(d.org_title || t('quality.hvd_unknown_org'))}</td>
