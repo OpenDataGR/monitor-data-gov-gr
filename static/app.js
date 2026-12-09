@@ -269,7 +269,7 @@ const TRANSLATIONS = {
     'hvd_m.non_conforming': 'Violations', 'hvd_m.legal_citation_issue': 'Legal citation', 'hvd_m.no_api_access': 'API access', 'hvd_m.license_issue': 'Licence', 'hvd_m.publisher_mismatch': 'Publisher',
     'hvd_ui.spec_non_conforming': 'Violations of the DCAT-AP HVD 3.0.1 shapes', 'hvd_ui.spec_legal_citation_issue': 'Legal citation (applicableLegislation) missing or not an ELI IRI',
     'hvd_ui.spec_no_api_access': 'No data service (API access)', 'hvd_ui.spec_license_issue': 'Licence missing or not open', 'hvd_ui.spec_publisher_mismatch': 'Publisher differs from the CKAN organization',
-    'hvd_ui.checks_panel': 'All checks (click one to list the datasets that fail it)', 'hvd_ui.failing': '{n} failing check(s)', 'hvd_ui.all_fine': 'all fine',
+    'hvd_ui.spec_messages': 'Spec findings in detail', 'hvd_ui.checks_panel': 'All checks (click one to list the datasets that fail it)', 'hvd_ui.failing': '{n} failing check(s)', 'hvd_ui.all_fine': 'all fine',
     'hvd_ui.eu': 'EU tool view', 'hvd_ui.spec': 'Spec view (DCAT-AP HVD 3.0.1)', 'hvd_ui.check': 'Check', 'hvd_ui.all_checks': 'All checks',
     'hvd_ui.kpi_clean': 'No EU-tool findings', 'hvd_ui.kpi_findings': 'With EU-tool findings', 'hvd_ui.kpi_spec': 'Compliant with the spec',
     'hvd_ui.legend': 'One row per dataset, one status per group (our spec result and the EU tool’s Dataset / Distribution / API checks): ✗ n = n failing checks, ✓ = fine. Click a row to see exactly which checks fail; the checks panel lists every check with its count.',
@@ -987,7 +987,7 @@ const TRANSLATIONS = {
     'hvd_m.non_conforming': 'Παραβιάσεις', 'hvd_m.legal_citation_issue': 'Νομική αναφορά', 'hvd_m.no_api_access': 'Πρόσβαση API', 'hvd_m.license_issue': 'Άδεια', 'hvd_m.publisher_mismatch': 'Εκδότης',
     'hvd_ui.spec_non_conforming': 'Παραβιάσεις των shapes DCAT-AP HVD 3.0.1', 'hvd_ui.spec_legal_citation_issue': 'Η νομική αναφορά (applicableLegislation) λείπει ή δεν είναι ELI IRI',
     'hvd_ui.spec_no_api_access': 'Χωρίς υπηρεσία δεδομένων (πρόσβαση API)', 'hvd_ui.spec_license_issue': 'Η άδεια λείπει ή δεν είναι ανοιχτή', 'hvd_ui.spec_publisher_mismatch': 'Ο εκδότης διαφέρει από τον οργανισμό στο CKAN',
-    'hvd_ui.checks_panel': 'Όλοι οι έλεγχοι (κλικ για να δείτε τα σύνολα που αποτυγχάνουν)', 'hvd_ui.failing': '{n} έλεγχος(-οι) αποτυγχάνει(-ουν)', 'hvd_ui.all_fine': 'όλα εντάξει',
+    'hvd_ui.spec_messages': 'Αναλυτικά ευρήματα προδιαγραφής', 'hvd_ui.checks_panel': 'Όλοι οι έλεγχοι (κλικ για να δείτε τα σύνολα που αποτυγχάνουν)', 'hvd_ui.failing': '{n} έλεγχος(-οι) αποτυγχάνει(-ουν)', 'hvd_ui.all_fine': 'όλα εντάξει',
     'hvd_ui.eu': 'Προβολή εργαλείου ΕΕ', 'hvd_ui.spec': 'Προβολή προδιαγραφής (DCAT-AP HVD 3.0.1)', 'hvd_ui.check': 'Έλεγχος', 'hvd_ui.all_checks': 'Όλοι οι έλεγχοι',
     'hvd_ui.kpi_clean': 'Χωρίς ευρήματα εργαλείου ΕΕ', 'hvd_ui.kpi_findings': 'Με ευρήματα εργαλείου ΕΕ', 'hvd_ui.kpi_spec': 'Συμμορφούμενα με την προδιαγραφή',
     'hvd_ui.legend': 'Μία γραμμή ανά σύνολο δεδομένων, μία κατάσταση ανά ομάδα (το αποτέλεσμα της προδιαγραφής μας και οι έλεγχοι Dataset / Distribution / API του εργαλείου ΕΕ): ✗ n = n έλεγχοι αποτυγχάνουν, ✓ = εντάξει. Κάντε κλικ σε μια γραμμή για να δείτε ποιοι ακριβώς· ο πίνακας ελέγχων δείχνει κάθε έλεγχο με τον αριθμό του.',
@@ -3329,10 +3329,15 @@ function _renderHvdMatrix(wrap, datasets) {
     const list = fails.length
       ? fails.map(([id, n, kind]) => `<li class="text-danger" title="${esc(kind === 'spec' ? '' : t('hvd_eu.' + id))}">${esc(label(kind, id))}${n > 1 && !(kind === 'spec' && id === 'non_conforming') ? ` ×${n}` : ''}</li>`).join('')
       : `<li class="text-success list-unstyled ps-0">✓ ${esc(t('hvd_ui.all_fine'))}</li>`;
-    const msgs = g === 'spec' && Array.isArray(d.details) && d.details.length
-      ? `<ul class="mt-2 mb-0 ps-3 text-muted">${d.details.map(v => `<li class="${v.severity === 'violation' ? 'text-danger' : 'text-warning'}">${esc(v.message)}${v.count > 1 ? ` ×${v.count}` : ''}</li>`).join('')}</ul>` : '';
-    return `<div class="col-lg-3 col-md-6"><div class="fw-semibold text-uppercase text-muted mb-1" style="font-size:.72rem">${esc(t(g === 'spec' ? 'hvd_ui.scope_spec' : 'hvd_eu.scope_' + g))}</div><ul class="small mb-0 ps-3">${list}</ul>${msgs}</div>`;
+    return `<div class="col-lg-3 col-md-6"><div class="fw-semibold text-uppercase text-muted mb-1" style="font-size:.72rem">${esc(t(g === 'spec' ? 'hvd_ui.scope_spec' : 'hvd_eu.scope_' + g))}</div><ul class="small mb-0 ps-3">${list}</ul></div>`;
   };
+  // The spec's own messages (often long, raw SHACL text) go in a collapsed full-width block under the four columns, cut at 220 characters.
+  const specMsgs = d => Array.isArray(d.details) && d.details.length
+    ? `<details class="mt-2"><summary class="small text-muted" style="cursor:pointer">${esc(t('hvd_ui.spec_messages'))} (${d.details.length})</summary>
+        <ul class="small mb-0 mt-1 ps-3">${d.details.map(v => {
+          const m = String(v.message || ''), short = m.length > 220 ? m.slice(0, 220) + '…' : m;
+          return `<li class="${v.severity === 'violation' ? 'text-danger' : 'text-warning'}" title="${esc(m)}">${esc(short)}${v.count > 1 ? ` ×${v.count}` : ''}</li>`;
+        }).join('')}</ul></details>` : '';
   const rowsHtml = shown.map(d => `
       <tr style="cursor:pointer" onclick="this.nextElementSibling.classList.toggle('d-none');this.querySelector('.bi').classList.toggle('bi-chevron-down');this.querySelector('.bi').classList.toggle('bi-chevron-up')">
         <td><a href="#" onclick="event.stopPropagation();openDatasetPanel('${esc(d.name)}');return false;" class="text-decoration-none">${esc(d.title)}</a>
@@ -3341,7 +3346,7 @@ function _renderHvdMatrix(wrap, datasets) {
         ${HVD_GROUPS.map(g => pill(d, g)).join('')}
         <td class="text-muted" style="width:28px"><i class="bi bi-chevron-down"></i></td>
       </tr>
-      <tr class="d-none"><td colspan="7" class="bg-body-tertiary"><div class="row g-3 py-1">${HVD_GROUPS.map(g => detailCol(d, g)).join('')}</div></td></tr>`).join('');
+      <tr class="d-none"><td colspan="7" class="bg-body-tertiary"><div class="row g-3 py-1">${HVD_GROUPS.map(g => detailCol(d, g)).join('')}</div>${specMsgs(d)}</td></tr>`).join('');
   const more = sorted.length > shown.length
     ? `<div class="text-center mt-2"><button class="btn btn-sm btn-outline-secondary" onclick="showMoreHvdMatrix()">${esc(t('hvd_ui.show_more').replace('{n}', fmt(sorted.length - shown.length)))}</button></div>` : '';
   wrap.innerHTML = `
