@@ -155,3 +155,25 @@ def test_the_eu_licence_document_we_merge_in_is_not_judged_as_the_providers_data
 
 def test_the_check_version_was_bumped_for_the_new_shapes():
     assert appmod._HVD_CHECK_VERSION >= 7
+
+
+def test_the_dataset_level_licence_echo_is_dropped_when_the_per_node_result_reports_it():
+    """An sh:or over the *LicenceShape shapes fires on the Dataset as well; as raw SHACL text it duplicated the friendly line."""
+    import rdflib
+    SH = appmod._SH_NS
+    OR, XSD = SH.OrConstraintComponent, rdflib.XSD
+
+    def result(g, focus, comp, msg):
+        r = rdflib.BNode()
+        g.add((r, rdflib.RDF.type, SH.ValidationResult)); g.add((r, SH.resultSeverity, SH.Violation))
+        g.add((r, SH.focusNode, rdflib.URIRef(focus))); g.add((r, SH.sourceConstraintComponent, comp))
+        g.add((r, SH.resultMessage, rdflib.Literal(msg)))
+
+    per_node = "Node <http://x/d1> must conform to one or more shapes in [ sh:path dct:license ] , [ sh:path dct:rights ]"
+    echo = "Node <http://x/ds> must conform to one or more shapes in [ shacl:node :ServiceLicenceShape ; shacl:path [ shacl:inversePath dcat:servesDataset ] ]"
+    both = rdflib.Graph(); result(both, "http://x/d1", OR, per_node); result(both, "http://x/ds", OR, echo)
+    violations, *_ = appmod._classify_shacl_results(both)
+    assert [v["message"][:20] for v in violations] == ["No licence and no ri"]          # the echo is gone, the real one stays
+    alone = rdflib.Graph(); result(alone, "http://x/ds", OR, echo)
+    violations, *_ = appmod._classify_shacl_results(alone)
+    assert len(violations) == 1 and violations[0]["message"].startswith("No licence")   # on its own it is kept, with friendly wording

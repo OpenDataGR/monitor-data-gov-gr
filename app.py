@@ -3203,7 +3203,7 @@ _HVD_CHECK_TIMEOUT = 30
 # that produced this cached result is now stale", only "the dataset changed".
 # A version bump forces every cached row to be treated as a miss once, so the
 # next run re-populates everything with the new/fixed shape.
-_HVD_CHECK_VERSION = 8   # 8: rows carry eu_findings (the EU tool's own definitions, hvd_eu_tool.py). 7: judged by the official DCAT-AP HVD 3.0.1 shapes (warnings no longer fail a dataset). 6: rows carry no_bulk_download (a distribution with a dcat:downloadURL is required). 5: licences read the DCAT-AP HVD way (see _license_status); a missing licence no longer flags
+_HVD_CHECK_VERSION = 9   # 9: the dataset-level licence echo (raw SHACL text) is dropped. 8: rows carry eu_findings (the EU tool's own definitions, hvd_eu_tool.py). 7: judged by the official DCAT-AP HVD 3.0.1 shapes (warnings no longer fail a dataset). 6: rows carry no_bulk_download (a distribution with a dcat:downloadURL is required). 5: licences read the DCAT-AP HVD way (see _license_status); a missing licence no longer flags
 
 def _save_hvd_check_cache(result: dict) -> None: _save_check_cache("hvd", result)
 def _load_hvd_check_result(): return _load_check_result("hvd")
@@ -3459,7 +3459,7 @@ def _friendly_shacl_message(path_s: str, comp, raw_msg: str) -> str:
         return f"There is no English {which} (HVD reporting requires one; the EU's translation service can also add it)."
     if comp == _SH_NS.DatatypeConstraintComponent and path_s.endswith(("title", "description")):
         return "The text has no language tag (it must be a language-tagged text, e.g. @el or @en)."
-    if comp == _SH_NS.OrConstraintComponent and "license" in raw_msg and "rights" in raw_msg:
+    if comp == _SH_NS.OrConstraintComponent and (("license" in raw_msg and "rights" in raw_msg) or "LicenceShape" in raw_msg):
         return "No licence and no rights statement: HVD requires legal information on every distribution and API."
     if comp == _SH_NS.OrConstraintComponent and ("hasEmail" in raw_msg or "hasURL" in raw_msg):
         return "The contact point has neither an email address nor a web address (recommended)."
@@ -3576,6 +3576,15 @@ def _classify_shacl_results(results_graph: "rdflib.Graph"):
                 no_api_access = True
         else:
             warnings.append(entry)
+    # The Dataset's own "some distribution/service carries legal information" shape (an sh:or over the *LicenceShape shapes) fires on top of the
+    # per-distribution/API result for the same gap and, unrecognised, showed as raw SHACL text ("Node <...> must conform to one or more shapes in
+    # [...ServiceLicenceShape...]"). When the per-node results already report it, drop the dataset-level echo; on its own it stays (friendly wording).
+    _LIC = "No licence and no rights statement"
+    for bucket in (violations, warnings):
+        echoes = [e for e in bucket if e["message"].startswith(_LIC) and "LicenceShape" in e["raw_message"]]
+        if echoes and any(e["message"].startswith(_LIC) and e not in echoes for e in bucket):
+            for e in echoes:
+                bucket.remove(e)
     return violations, warnings, legal_citation_issue, no_api_access
 
 
