@@ -171,3 +171,17 @@ def test_the_dcat_and_geodcat_rows_fetch_their_details_when_expanded():
     assert "function _loadQualityDetails" in src and "-check/details?name=" in src
     rows = src[src.index("function _dcatRowHtml"):src.index("function _dcatColgroup")]
     assert "d.details.map" not in rows                      # the row template must not assume details are in the stored result
+
+
+def test_a_slim_row_lists_the_properties_it_fails_so_the_ui_can_filter_by_property():
+    import app as appmod
+    row = {"name": "d", "conforms": False, "details": [
+        {"severity": "violation", "path": "http://purl.org/dc/terms/format", "message": "x"},
+        {"severity": "violation", "path": "http://purl.org/dc/terms/format", "message": "y"},
+        {"severity": "violation", "path": "http://www.w3.org/ns/dcat#byteSize", "message": "z"},
+        {"severity": "warning", "path": "http://purl.org/dc/terms/publisher", "message": "advisory"},
+    ]}
+    slim = appmod._slim_row(row)
+    assert "details" not in slim
+    assert slim["props"] == ["http://purl.org/dc/terms/format", "http://www.w3.org/ns/dcat#byteSize"]   # violations only, distinct, sorted
+    assert "props" not in appmod._slim_row({"name": "ok", "conforms": True, "details": []})

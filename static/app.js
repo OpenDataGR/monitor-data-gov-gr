@@ -228,6 +228,9 @@ const TRANSLATIONS = {
     'quality.dcat_title': 'DCAT-AP Compliance Check (SHACL)',
     'quality.dcat_run': 'Run DCAT-AP Check',
     'quality.dcat_desc': "Validates every dataset's real DCAT-AP RDF metadata against the EU's baseline DCAT-AP structural shapes and MDR controlled-vocabulary shapes (vendored from SEMICeu's dcat-ap_shacl repo) — the same rules data.europa.eu itself checks harvested metadata against. A dataset counts as compliant when it has no structural violations, as in the EU's score; vocabulary, type and blank-node findings are listed for information only.",
+    'quality.dcat_kpi_ok': 'Conforming', 'quality.dcat_checks_panel': 'All checks (click one to list the datasets that fail it)', 'quality.dcat_panel_status': 'Status',
+    'quality.dcat_panel_props': 'Failing properties (datasets)', 'quality.dcat_panel_noprops': 'No property statistics yet: run the check.', 'quality.dcat_no_property': '(no property)',
+    'quality.dcat_panel_rerun': 'Counts are from the last full run; per-dataset lists appear after the next run.',
     'quality.cat_vocabulary': 'vocabulary',
     'quality.cat_type': 'type',
     'quality.cat_blank_node': 'blank node',
@@ -946,6 +949,9 @@ const TRANSLATIONS = {
     'quality.dcat_title': 'Έλεγχος Συμμόρφωσης DCAT-AP (SHACL)',
     'quality.dcat_run': 'Εκτέλεση Ελέγχου DCAT-AP',
     'quality.dcat_desc': 'Επικυρώνει τα πραγματικά μεταδεδομένα DCAT-AP κάθε συνόλου δεδομένων βάσει των βασικών δομικών μορφών SHACL DCAT-AP και των μορφών ελεγχόμενου λεξιλογίου MDR της ΕΕ (από το αποθετήριο SEMICeu dcat-ap_shacl) — τους ίδιους κανόνες που ελέγχει το data.europa.eu στα συλλεγμένα μεταδεδομένα. Ένα σύνολο δεδομένων θεωρείται συμμορφούμενο όταν δεν έχει δομικές παραβιάσεις, όπως στη βαθμολογία της ΕΕ· τα ευρήματα λεξιλογίου, τύπου και κενών κόμβων εμφανίζονται μόνο ενημερωτικά.',
+    'quality.dcat_kpi_ok': 'Συμμορφούμενα', 'quality.dcat_checks_panel': 'Όλοι οι έλεγχοι (κλικ για να δείτε τα σύνολα που αποτυγχάνουν)', 'quality.dcat_panel_status': 'Κατάσταση',
+    'quality.dcat_panel_props': 'Ιδιότητες που αποτυγχάνουν (σύνολα δεδομένων)', 'quality.dcat_panel_noprops': 'Δεν υπάρχουν ακόμη στατιστικά ιδιοτήτων: εκτελέστε τον έλεγχο.', 'quality.dcat_no_property': '(χωρίς ιδιότητα)',
+    'quality.dcat_panel_rerun': 'Οι αριθμοί προέρχονται από την τελευταία πλήρη εκτέλεση· οι λίστες ανά σύνολο εμφανίζονται μετά την επόμενη εκτέλεση.',
     'quality.cat_vocabulary': 'λεξιλόγιο',
     'quality.cat_type': 'τύπος',
     'quality.cat_blank_node': 'κενός κόμβος',
@@ -4006,7 +4012,8 @@ const DCAT_FILTER_PREDICATES = {
 // by the table render and by every summary card's count.
 function _dcatFilteredDatasets(filters) {
   const source = _dcatLastResult?.datasets || [];
-  let list = filters.size ? source.filter(d => [...filters].every(key => DCAT_FILTER_PREDICATES[key](d))) : source;
+  const pred = key => DCAT_FILTER_PREDICATES[key] || (key.startsWith('prop:') ? (d => (d.props || []).includes(key.slice(5))) : (() => true));
+  let list = filters.size ? source.filter(d => [...filters].every(key => pred(key)(d))) : source;
   const q = _ns(show('dcatResultsSearchInput')?.value || '').trim();
   if (q) list = list.filter(d => _ns(d.title).includes(q) || _ns(d.org_title || '').includes(q));
   return list;
@@ -4035,21 +4042,32 @@ function _byTypeLineHtml(s, withServiceNote = true) {
   return `<div class="mb-1 small fw-semibold">${parts.join(' &middot; ')}</div>${note}`;
 }
 
+// Readable property name for a violation path (the EU lists them as dct:format, dcat:byteSize ...).
+const _NS_PREFIX = [['http://purl.org/dc/terms/', 'dct:'], ['http://www.w3.org/ns/dcat#', 'dcat:'], ['http://xmlns.com/foaf/0.1/', 'foaf:'], ['http://www.w3.org/2006/vcard/ns#', 'vcard:'],
+  ['http://www.w3.org/2004/02/skos/core#', 'skos:'], ['http://spdx.org/rdf/terms#', 'spdx:'], ['http://data.europa.eu/r5r/', 'dcatap:'], ['http://www.w3.org/ns/adms#', 'adms:'],
+  ['http://schema.org/', 'schema:'], ['http://www.w3.org/2001/XMLSchema#', 'xsd:']];
+function _propLabel(iri) {
+  const m = _NS_PREFIX.find(([ns]) => iri.startsWith(ns));
+  return m ? m[1] + iri.slice(m[0].length) : (iri.split(/[#/]/).pop() || iri || t('quality.dcat_no_property'));
+}
+
+// The checks panel: the status filters (counts follow the other active filters) and the properties that fail, most datasets first -- the
+// same per-property view the EU's MQA gives for the catalogue, so the two read side by side.
 function _renderDcatSummaryCards() {
-  const s = _dcatLastResult.summary;
-  _dcatSummaryCards = [
-    { key: null, value: s.checked, label: t('quality.hvd_checked'), bg: 'bg-secondary bg-opacity-10', text: 'text-secondary', icon: 'bi-list-ul' },
-    { key: 'non_conforming',   value: _dcatCardCount('non_conforming'),   label: t('quality.hvd_non_conforming'),   bg: 'bg-danger bg-opacity-10',  text: 'text-danger',  icon: 'bi-x-octagon' },
-    { key: 'structural_issue', value: _dcatCardCount('structural_issue'), label: t('quality.dcat_structural_issue'), bg: 'bg-warning bg-opacity-10', text: 'text-warning', icon: 'bi-file-earmark-text' },
-    { key: 'vocabulary_issue', value: _dcatCardCount('vocabulary_issue'), label: t('quality.dcat_vocabulary_issue'), bg: 'bg-warning bg-opacity-10', text: 'text-warning', icon: 'bi-tags' },
-    { key: 'data_service',     value: _dcatCardCount('data_service'),     label: t('quality.type_service'),          bg: 'bg-info bg-opacity-10',    text: 'text-info',    icon: 'bi-plug' },
-  ];
-  const prepared = _dcatSummaryCards.map(c => {
-    const clickable = c.key !== null;
-    return { ...c, active: clickable && _dcatActiveFilters.has(c.key), onclick: clickable ? `toggleDcatCardFilter('${c.key}')` : null };
-  });
-  const hasActive = _dcatSummaryCards.some(c => c.key !== null && _dcatActiveFilters.has(c.key));
-  _renderFilterCardsGrid('dcatSummary', prepared, null, hasActive ? {} : null);
+  const el = document.getElementById('dcatChecksPanel');
+  if (!el || !_dcatLastResult) return;
+  const item = (key, label, n) => `<a href="#" class="d-flex justify-content-between align-items-center gap-2 text-decoration-none small py-1 px-2 rounded ${_dcatActiveFilters.has(key) ? 'bg-primary bg-opacity-25' : ''}"
+      onclick="toggleDcatCardFilter(${JSON.stringify(key).replace(/"/g, '&quot;')});return false;"><span class="${n ? '' : 'text-muted'}" title="${esc(label)}">${esc(label)}</span><span class="badge ${n ? 'bg-danger' : 'bg-success bg-opacity-50'}">${fmt(n)}</span></a>`;
+  const status = ['non_conforming', 'structural_issue', 'vocabulary_issue', 'data_service'].map(k =>
+    item(k, t({ non_conforming: 'quality.hvd_non_conforming', structural_issue: 'quality.dcat_structural_issue', vocabulary_issue: 'quality.dcat_vocabulary_issue', data_service: 'quality.type_service' }[k]), _dcatCardCount(k))).join('');
+  const vp = _dcatLastResult.violation_properties || {};
+  const hasIdx = (_dcatLastResult.datasets || []).some(d => d.props);
+  const props = Object.entries(vp).sort((a, b) => b[1].datasets - a[1].datasets).slice(0, 40)
+    .map(([iri, v]) => item('prop:' + iri, _propLabel(iri), hasIdx ? _dcatCardCount('prop:' + iri) : v.datasets)).join('');
+  el.innerHTML = `<div class="col-lg-4"><div class="fw-semibold small text-uppercase text-muted mb-1">${esc(t('quality.dcat_panel_status'))}</div>${status}</div>
+    <div class="col-lg-8"><div class="fw-semibold small text-uppercase text-muted mb-1">${esc(t('quality.dcat_panel_props'))}</div>
+      ${props ? `<div class="row row-cols-md-2 g-0"><div class="col">${props}</div></div>` : `<div class="text-muted small">${esc(t('quality.dcat_panel_noprops'))}</div>`}
+      ${props && !hasIdx ? `<div class="text-muted small mt-1">${esc(t('quality.dcat_panel_rerun'))}</div>` : ''}</div>`;
 }
 
 function toggleDcatCardFilter(key) {
@@ -4164,7 +4182,18 @@ async function _pollDcatCheck(attempts = 0) {
   }
 }
 
+let _dcatLimit = 200;
+// Same trick as the HVD tab: the search box lives in index.html and is shown in the results' own filter row.
+function _dcatPlaceSearch(toSlot) {
+  const w = document.getElementById('dcatSearchWrap');
+  if (!w) return;
+  const slot = toSlot ? document.getElementById('dcatEuSearchSlot') : null;
+  if (slot) slot.appendChild(w);
+  else { const home = document.getElementById('dcatProgressWrap'); if (home && w.parentNode !== home.parentNode) home.parentNode.insertBefore(w, home); }
+}
+
 function _renderDcatCheck(result) {
+  _dcatPlaceSearch(false);
   _dcatLastResult = result;
   _dcatActiveFilters = new Set();
   show('dcatResultsSearchInput').value = '';
@@ -4176,16 +4205,21 @@ function _renderDcatCheck(result) {
   const partialNote = result.partial
     ? `<div class="alert alert-secondary small py-2 mb-3"><i class="bi bi-info-circle me-1"></i>${t('quality.hvd_partial_note').replace('{n}', fmt(s.checked)).replace('{total}', fmt(s.total))}</div>`
     : '';
+  const kpi = (n, label, cls) => `<div class="border rounded-3 px-3 py-2 bg-body"><div class="fs-4 fw-semibold ${cls}">${fmt(n)}</div><div class="small text-muted">${esc(label)}</div></div>`;
   const cardsHtml = `
-    <div class="p-2 rounded-3 mb-3 filter-summary-panel">
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <span></span>
-        <button type="button" class="btn btn-sm btn-link text-muted text-decoration-none py-0 px-1" onclick="clearDcatCardFilters()">
-          <i class="bi bi-x-circle me-1"></i><span data-i18n="filters.clear">${t('filters.clear')}</span>
-        </button>
+    <div class="mb-3">
+      <div class="d-flex flex-wrap justify-content-end mb-2">
+        <button type="button" class="btn btn-sm btn-link text-muted text-decoration-none" onclick="clearDcatCardFilters()"><i class="bi bi-x-circle me-1"></i>${esc(t('filters.clear'))}</button>
+      </div>
+      <div id="dcatEuSearchSlot" class="mb-3"></div>
+      <div class="d-flex flex-wrap gap-3 mb-2">
+        ${kpi(s.checked, t('quality.hvd_checked'), '')}
+        ${kpi(s.conforms ?? 0, t('quality.dcat_kpi_ok'), 'text-success')}
+        ${kpi((s.checked || 0) - (s.conforms || 0), t('quality.hvd_non_conforming'), 'text-danger')}
       </div>
       ${_byTypeLineHtml(s)}
-      <div id="dcatSummary" class="row g-2"></div>
+      <details class="mb-2"><summary class="small fw-semibold" style="cursor:pointer"><i class="bi bi-list-check me-1"></i>${esc(t('quality.dcat_checks_panel'))}</summary>
+        <div id="dcatChecksPanel" class="row g-3 mt-1"></div></details>
     </div>`;
 
   const _failedList = (result.failed || []).map(f => `${esc(f.name || '?')} (${esc(f.error || '')})`).join('<br>');
@@ -4199,11 +4233,14 @@ function _renderDcatCheck(result) {
     show('dcatCheckResults').innerHTML = partialNote + cardsHtml + cacheNote + failedNote +
       `<p class="text-success small mb-0"><i class="bi bi-check-circle me-1"></i>${t('quality.dcat_all_clean')}</p>`;
     _renderDcatSummaryCards();
+    _dcatPlaceSearch(true);
     return;
   }
 
   _dcatExpandedOrgs = new Set();
+  _dcatLimit = 200;
   show('dcatCheckResults').innerHTML = partialNote + cardsHtml + cacheNote + failedNote + `<div id="dcatTableWrap"></div>`;
+  _dcatPlaceSearch(true);
   _renderDcatSummaryCards();
   _renderDcatTable();
 }
@@ -4220,11 +4257,10 @@ function _dcatCompare(a, b, col) {
 
 function _updateDcatViewControls() {
   const hasData = !!(_dcatLastResult?.datasets || []).length;
-  show('dcatViewToggle').classList.toggle('d-none', !hasData);
-  show('dcatViewFlatBtn').className    = 'btn btn-sm ' + (_dcatViewMode === 'flat'    ? 'btn-primary' : 'btn-outline-primary');
-  show('dcatViewGroupedBtn').className = 'btn btn-sm ' + (_dcatViewMode === 'grouped' ? 'btn-primary' : 'btn-outline-primary');
-  show('dcatExpandAllBtn').classList.toggle('d-none', !hasData || _dcatViewMode !== 'grouped');
-  show('dcatCollapseAllBtn').classList.toggle('d-none', !hasData || _dcatViewMode !== 'grouped');
+  // the compact list has one flat view: no All / By organization switch, no expand-all
+  show('dcatViewToggle').classList.add('d-none');
+  show('dcatExpandAllBtn').classList.add('d-none');
+  show('dcatCollapseAllBtn').classList.add('d-none');
 }
 
 function setDcatView(mode) {
@@ -4413,70 +4449,77 @@ function _dcatTableHead(showOrg) {
       </tr></thead>`;
 }
 
+function sortDcatCompact(col) {
+  if (_dcatSortCol === col) _dcatSortDir = _dcatSortDir === 'asc' ? 'desc' : 'asc';
+  else { _dcatSortCol = col; _dcatSortDir = (col === 'title' || col === 'org') ? 'asc' : 'desc'; }
+  _renderDcatTable();
+}
+function showMoreDcat() { _dcatLimit += 300; _renderDcatTable(); }
+
+// Click a row: its findings open under it (loaded the first time -- the stored result carries no details).
+async function toggleDcatRow(tr, name) {
+  const det = tr.nextElementSibling;
+  det.classList.toggle('d-none');
+  const ic = tr.querySelector('.bi');
+  ic.classList.toggle('bi-chevron-down'); ic.classList.toggle('bi-chevron-up');
+  const slot = det.querySelector('[data-dcat-details]');
+  if (!slot || det.classList.contains('d-none') || slot.dataset.loaded) return;
+  slot.dataset.loaded = '1';
+  try {
+    const r = await fetch(API_BASE + 'api/quality/dcat-check/details?name=' + encodeURIComponent(name));
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || r.status);
+    slot.innerHTML = _qualityViolationList(data.details);
+  } catch (e) { slot.dataset.loaded = ''; slot.textContent = t('traffic.failed'); }
+}
+
 function _renderDcatTable() {
   const wrap = show('dcatTableWrap');
   if (!wrap) return;
   if (!(_dcatLastResult?.datasets || []).length) { wrap.innerHTML = ''; return; }
+  _renderDcatSummaryCards();
 
   const datasets = _dcatFilteredDatasets(_dcatActiveFilters);
   if (!datasets.length) {
     wrap.innerHTML = `<p class="text-muted small mb-0 mt-2">${esc(t('quality.hvd_filter_no_match'))}</p>`;
     return;
   }
-
   const dir = _dcatSortDir === 'asc' ? 1 : -1;
-
-  if (_dcatViewMode === 'flat') {
-    const sorted = [...datasets].sort((a, b) => dir * _dcatCompare(a, b, _dcatSortCol));
-    wrap.innerHTML = `
-    <table class="table table-hover align-middle mb-0" style="table-layout:fixed">
-      ${_dcatTableHead(true)}
-      <tbody>${sorted.map(d => _dcatRowHtml(d, { showOrg: true })).join('')}</tbody>
-    </table>`;
-    return;
-  }
-
-  const groups = new Map();
-  for (const d of datasets) {
-    const key = d.org_title || t('quality.hvd_unknown_org');
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(d);
-  }
-
-  for (const list of groups.values()) {
-    list.sort((a, b) => dir * _dcatCompare(a, b, _dcatSortCol));
-  }
-
-  _dcatGroupsCache = [...groups.entries()].sort(
-    ([an, al], [bn, bl]) => bl.length - al.length || an.localeCompare(bn)
-  );
-
-  // See toggleHvdOrg/_renderHvdTable's comments -- same capture-and-clear
-  // reveal key so only the group just toggled fades in.
-  const revealKey = _dcatRevealKey;
-  _dcatRevealKey = null;
-  const bodyRows = _dcatGroupsCache.map(([orgTitle, list], idx) => {
-    const isExpanded = _dcatExpandedOrgs.has(orgTitle);
-    const reveal = orgTitle === revealKey;
-    const groupRow = `
-      <tr class="comm-group-row" style="cursor:pointer" onclick="toggleDcatOrg(${idx})">
-        <td colspan="4">
-          <div class="d-flex align-items-center gap-2">
-            <i class="bi bi-chevron-${isExpanded ? 'down' : 'right'} text-muted small"></i>
-            <span class="fw-semibold">${esc(orgTitle)}</span>
-            <span class="badge bg-secondary rounded-pill" style="font-size:.7rem">${list.length}</span>
-          </div>
-        </td>
-      </tr>`;
-    const datasetRows = isExpanded ? list.map(d => _dcatRowHtml(d, { indent: true, reveal })).join('') : '';
-    return groupRow + datasetRows;
-  }).join('');
-
+  const cmp = _dcatSortCol === 'org' ? (a, b) => (a.org_title || '').localeCompare(b.org_title || '') : (a, b) => _dcatCompare(a, b, _dcatSortCol);
+  const sorted = [...datasets].sort((a, b) => dir * cmp(a, b));
+  const shown = sorted.slice(0, _dcatLimit);
+  const arrow = c => _dcatSortCol === c ? (_dcatSortDir === 'asc' ? ' ↑' : ' ↓') : '';
+  const all = _dcatLastResult.datasets;
+  const th = (col, label, n, w) => `<th class="text-center small" style="width:${w}px;cursor:pointer" onclick="sortDcatCompact('${col}')">${esc(label)}${arrow(col)}
+      <div class="${n ? 'text-danger' : 'text-success'} fw-semibold" style="font-size:.72rem">${fmt(n)} / ${fmt(all.length)}</div></th>`;
+  const flag = (on, title) => on ? `<span class="badge bg-danger bg-opacity-75" title="${esc(title)}">✗</span>` : '<span class="text-success opacity-75">✓</span>';
+  const rows = shown.map(d => `
+      <tr style="cursor:pointer" onclick="toggleDcatRow(this, '${esc(d.name)}')">
+        <td><a href="#" onclick="event.stopPropagation();openDatasetPanel('${esc(d.name)}');return false;" class="text-decoration-none">${esc(d.title)}</a>
+          ${d.pkg_type === 'data-service' ? `<span class="badge bg-info bg-opacity-25 text-info-emphasis ms-1">${esc(t('quality.type_service'))}</span>` : ''}</td>
+        <td class="small text-muted text-truncate" style="max-width:200px" title="${esc(d.org_title || '')}">${esc(d.org_title || t('quality.hvd_unknown_org'))}</td>
+        <td class="text-center">${d.conforms ? '<span class="text-success opacity-75">✓</span>' : `<span class="badge bg-danger bg-opacity-75">✗ ${d.violation_count}</span>`}</td>
+        <td class="text-center">${flag(d.structural_issue, t('quality.dcat_structural_issue'))}</td>
+        <td class="text-center">${flag(d.vocabulary_issue, t('quality.dcat_vocabulary_issue'))}</td>
+        <td class="text-muted" style="width:28px"><i class="bi bi-chevron-down"></i></td>
+      </tr>
+      <tr class="d-none"><td colspan="6" class="bg-body-tertiary">${Array.isArray(d.details)
+        ? _qualityViolationList(d.details)
+        : d.has_details ? '<div class="small text-muted" data-dcat-details>…</div>' : `<div class="small text-success" data-dcat-details>✓ ${esc(t('hvd_ui.all_fine'))}</div>`}</td></tr>`).join('');
+  const more = sorted.length > shown.length
+    ? `<div class="text-center mt-2"><button class="btn btn-sm btn-outline-secondary" onclick="showMoreDcat()">${esc(t('hvd_ui.show_more').replace('{n}', fmt(sorted.length - shown.length)))}</button></div>` : '';
   wrap.innerHTML = `
-    <table class="table table-hover align-middle mb-0" style="table-layout:fixed">
-      ${_dcatTableHead(false)}
-      <tbody>${bodyRows}</tbody>
-    </table>`;
+    <div class="small text-muted mb-1">${esc(t('hvd_ui.showing').replace('{n}', fmt(shown.length)).replace('{total}', fmt(sorted.length)))}</div>
+    <table class="table table-sm table-hover align-middle mb-0">
+      <thead class="bg-body"><tr>
+        <th style="cursor:pointer" onclick="sortDcatCompact('title')">${esc(t('quality.col_dataset'))}${arrow('title')}</th>
+        <th style="width:200px;cursor:pointer" onclick="sortDcatCompact('org')">${esc(t('quality.col_org'))}${arrow('org')}</th>
+        ${th('violation_count', t('quality.hvd_col_violations'), all.filter(d => !d.conforms).length, 96)}
+        ${th('structural_issue', t('quality.dcat_col_structural'), all.filter(d => d.structural_issue).length, 96)}
+        ${th('vocabulary_issue', t('quality.dcat_col_vocabulary'), all.filter(d => d.vocabulary_issue).length, 96)}
+        <th></th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>${more}`;
 }
 
 async function _loadDcatTab() {

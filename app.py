@@ -4563,6 +4563,10 @@ def _slim_row(row: dict) -> dict:
     per-dataset cache rows keep the details."""
     slim = {k: v for k, v in row.items() if k != "details"}
     slim["has_details"] = bool(row.get("details"))
+    if row.get("details"):
+        # which properties the dataset fails (violations only, same as violation_properties): lets the UI list a property's datasets without
+        # fetching every row's details. A few IRIs per failing dataset, not the 6 KB of messages.
+        slim["props"] = sorted({e.get("path") for e in row["details"] if e.get("severity") == "violation" and e.get("path")})
     return slim
 
 

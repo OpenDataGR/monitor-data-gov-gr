@@ -1104,7 +1104,7 @@
               </div>
             </div>
             <p class="text-muted small" data-i18n="quality.dcat_desc">Validates every dataset's real DCAT-AP RDF metadata against the EU's baseline DCAT-AP structural shapes and MDR controlled-vocabulary shapes (vendored from SEMICeu's dcat-ap_shacl repo) &mdash; the same rules data.europa.eu itself checks harvested metadata against.</p>
-            <div class="mb-3 search-clear-wrap" style="width:340px;max-width:100%">
+            <div id="dcatSearchWrap" class="mb-3 search-clear-wrap" style="width:340px;max-width:100%">
               <input type="text" id="dcatResultsSearchInput" class="form-control form-control-sm w-100"
                      placeholder="Search results by title…" data-i18n-ph="quality.hvd_results_search_placeholder"
                      autocomplete="off" oninput="debouncedRenderDcatTable()">
