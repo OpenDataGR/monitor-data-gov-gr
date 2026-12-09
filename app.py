@@ -3529,6 +3529,8 @@ def _classify_shacl_results(results_graph: "rdflib.Graph"):
     for r in results_graph.subjects(rdflib.RDF.type, _SH_NS.ValidationResult):
         if str(results_graph.value(r, _SH_NS.focusNode) or "").startswith(_EU_LICENCE_AUTHORITY):
             continue   # about the EU's own licence document, which we merged in -- not the provider's data
+        if "most granular" in str(results_graph.value(r, _SH_NS.resultMessage) or ""):
+            continue   # the nested detail of the hvdCategory node check: the outer result on the dataset/API already reports it, once
         sev   = results_graph.value(r, _SH_NS.resultSeverity)
         msg   = results_graph.value(r, _SH_NS.resultMessage)
         path  = results_graph.value(r, _SH_NS.resultPath)

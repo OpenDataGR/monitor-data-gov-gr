@@ -113,6 +113,8 @@ def test_an_hvd_category_that_is_not_the_most_precise_is_a_violation(monkeypatch
     top = GOOD["dataset"].replace("c_leaf", "c_top")
     row = _check(monkeypatch, dataset=top)
     assert any("most precise" in m for m in _messages(row)) and not row["conforms"]
+    [finding] = [d for d in row["details"] if "most precise" in d["message"]]
+    assert finding["count"] == 1   # reported once, not once per nested shape result (the live portal showed x4 and x8)
 
 
 def test_a_missing_english_title_is_only_a_warning_and_does_not_fail_the_dataset(monkeypatch):
