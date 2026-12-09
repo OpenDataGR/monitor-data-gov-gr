@@ -77,9 +77,7 @@ def test_every_dcat_ap_class_shape_has_a_target(cls):
 
 def test_the_hvd_and_geodcat_shapes_have_targets_too():
     """Those two were fine; keep them that way (a re-vendored copy could silently lose its targets)."""
-    hvd = rdflib.Graph()
-    hvd.parse(data=appmod._HVD_SHAPES_TTL, format="turtle")
-    for name, g in (("HVD", hvd), ("GeoDCAT-AP", appmod._GEODCAT_SHAPES_GRAPH)):
+    for name, g in (("HVD 3.0.1", appmod._HVD_SHAPES_GRAPH), ("GeoDCAT-AP", appmod._GEODCAT_SHAPES_GRAPH)):
         shapes = set(g.subjects(RDF.type, SH.NodeShape))
         targeted = [s for s in shapes if _has_target(g, s)]
         assert len(targeted) >= 15, f"{name}: only {len(targeted)} of {len(shapes)} shapes have a target"

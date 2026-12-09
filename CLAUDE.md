@@ -285,6 +285,22 @@ strong recommendation, so `no_bulk_download` (`_HVD_CHECK_VERSION` 6) is REPORTE
 Data Service; Distribution accessURL + applicableLegislation; Data Service applicableLegislation, contactPoint, documentation (foaf:page), endpointURL, hvdCategory.
 Rule of thumb: before adding an HVD check, find it in the spec's property tables -- a tool's list is not a requirement.
 
+**HVD check migrated to the official DCAT-AP HVD 3.0.1 shapes (2026-12-09, `_HVD_CHECK_VERSION` 7) -- supersedes the 3.0.0 points above where they differ.** The EU's HVD reporting tool
+(data.europa.eu/apps/hvd-reporting-tool) cites 3.0.1 ("mandatory since DCAT-AP HVD 3.0.1"), a SEMIC Recommendation published 2026-10-30 that the repo's Releases page does not list (latest
+HVD release there is 3.0.0); the files are on the **`gh-pages` branch** of SEMICeu/DCAT-AP, `releases/3.0.1-hvd/html/hvd-SHACL-{base,ranges,usagenotes,cv}.ttl` -- vendored unchanged in
+`shacl/hvd-3.0.1/` (`semiceu.github.io` was unreachable from the dev PC; `gh api ... ?ref=gh-pages` works). `_HVD_SHAPES_GRAPH` merges the four. What 3.0.1 changed (and the check now enforces):
+`hvdCategory` MUST be the MOST PRECISE concept (the `cv` shape, needs the category hierarchy merged by `_augment_with_vocab`; the EU reports 1,227 datasets + 853 APIs without it);
+Data Service `endpointDescription`, `contactPoint` and a language-tagged `title` are mandatory (all three real portal datasets sampled lacked endpointDescription and a language tag on the API
+title); a Distribution has EXACTLY ONE of `dcat:accessService` / `dcat:downloadURL` (the portal's export puts BOTH on one distribution -- a violation the EU tool does not even list);
+an English title/description and a contact point's email/URL are WARNINGS; licence mappings are `exactMatch` / `narrowMatch` / `owl:sameAs` only (broadMatch, closeMatch, seeAlso removed).
+Implementation notes: `conforms = not violations` (pyshacl's own flag fails a dataset for a Warning too); property shapes are blank nodes or named `...#dcat:DatasetShape/API`, so
+`_hvd_shape_owner` finds the owning node shape through `sh:property` (a suffix test on the shape IRI no longer works; pyshacl may skolemize blank-node shapes); `no_api_access` is the MinCount on
+the Dataset's compound (blank-node) path; results about the EU's own licence document (which we merge in) are dropped (`_EU_LICENCE_AUTHORITY`) -- it has two `skos:exactMatch` and the new
+LicenseDocument shape objects to that. **Correction:** a distribution/API with NEITHER `dct:license` NOR `dct:rights` is a `legalInformation` VIOLATION in the shapes (it always was), so it DOES fail
+the dataset -- only our own `license_missing` card is informational. The "no bulk download" Warning in the shapes means "no distribution at all"; our own `no_bulk_download` (no `downloadURL`
+anywhere) stays graph-based and non-failing. `tests/test_hvd_301.py` has the positive control (a complete compliant dataset: zero violations) and one negative control per rule.
+The pass rate drops after the re-run; that is the truth (the EU lists 16 findings for Greece).
+
 ## DCAT-AP compliance = the EU's structural layer (2026-11-02, `_DCAT_CHECK_VERSION` 4)
 
 `tools/violation_report.sql` (read-only, run on the VM) showed 23,001 of 23,568 datasets non-conforming and **0** flagged `vocabulary_issue`:

@@ -3142,9 +3142,15 @@ def dataset_detail(name):
 # Whether a dataset is tagged hvd_category doesn't prove it actually meets
 # Regulation (EU) 2023/138's requirements -- that's a self/harvester-declared
 # CKAN field. This validates each HVD-tagged dataset's real DCAT-AP RDF export
-# against the EU's own SHACL shapes (vendored from SEMICeu's DCAT-AP repo, the
-# 3.0.0-hvd release) for a genuine, EU-sanctioned structural compliance check.
-_HVD_SHAPES_TTL = (Path(__file__).parent / "shacl" / "dcat-ap-hvd.shapes.ttl").read_text(encoding="utf-8")
+# against the EU's own SHACL shapes for a genuine, EU-sanctioned structural compliance check.
+# DCAT-AP HVD **3.0.1** (SEMIC Recommendation, 2026-10-30; the EU's HVD reporting tool uses it): the four official files are vendored
+# unchanged in shacl/hvd-3.0.1/ and merged here. 3.0.1 vs the 3.0.0 this check used before: hvdCategory MUST be the most precise concept,
+# Data Service endpointDescription / contactPoint / title are mandatory, a Distribution has EXACTLY ONE of accessService / downloadURL, an
+# English title and description (and a bulk download) are WARNINGS, licence mappings are exactMatch / narrowMatch / sameAs only.
+_HVD_SHAPES_GRAPH = rdflib.Graph()
+for _hvd_part in ("base", "ranges", "usagenotes", "cv"):
+    _HVD_SHAPES_GRAPH.parse(
+        data=(Path(__file__).parent / "shacl" / "hvd-3.0.1" / f"hvd-SHACL-{_hvd_part}.ttl").read_text(encoding="utf-8"), format="turtle")
 
 _DCATAP_NS = rdflib.Namespace("http://data.europa.eu/r5r/")
 _DCAT_NS   = rdflib.Namespace("http://www.w3.org/ns/dcat#")
@@ -3165,7 +3171,9 @@ _HVD_OPEN_LICENCES = (
 # DCAT-AP HVD 3.0.0 on mapping a national licence to the EU vocabulary: prefer skos:exactMatch or owl:sameAs, then skos:broadMatch or
 # skos:narrowMatch; "skos:closeMatch is not recommended" and rdfs:seeAlso is not listed. We follow the SPECIFICATION, so those two do NOT
 # make a licence open here, although the EU's HVD reporting tool accepts them.
-_LICENCE_MAPPING_PROPS = (_SKOS_NS.exactMatch, _SKOS_NS.narrowMatch, _SKOS_NS.broadMatch, rdflib.OWL.sameAs)
+# DCAT-AP HVD 3.0.1 (2026-10-30) then REMOVED broadMatch, closeMatch and seeAlso: only exactMatch, narrowMatch ("more permissive than") and
+# owl:sameAs map a licence now.
+_LICENCE_MAPPING_PROPS = (_SKOS_NS.exactMatch, _SKOS_NS.narrowMatch, rdflib.OWL.sameAs)
 
 # Concept/service URI -> its parsed RDF graph (or None if unfetchable), kept
 # for the process lifetime. HVD category codes repeat across hundreds of
@@ -3195,7 +3203,7 @@ _HVD_CHECK_TIMEOUT = 30
 # that produced this cached result is now stale", only "the dataset changed".
 # A version bump forces every cached row to be treated as a miss once, so the
 # next run re-populates everything with the new/fixed shape.
-_HVD_CHECK_VERSION = 6   # 6: rows carry no_bulk_download (a distribution with a dcat:downloadURL is required). 5: licences read the DCAT-AP HVD way (see _license_status); a missing licence no longer flags
+_HVD_CHECK_VERSION = 7   # 7: judged by the official DCAT-AP HVD 3.0.1 shapes (warnings no longer fail a dataset). 6: rows carry no_bulk_download (a distribution with a dcat:downloadURL is required). 5: licences read the DCAT-AP HVD way (see _license_status); a missing licence no longer flags
 
 def _save_hvd_check_cache(result: dict) -> None: _save_check_cache("hvd", result)
 def _load_hvd_check_result(): return _load_check_result("hvd")
@@ -3396,7 +3404,9 @@ _HVD_PATH_LABELS = {
     "servesDataset":         "the link back to the dataset this API serves",
     "endpointURL":           "the API's endpoint URL",
     "endpointDescription":   "the API's endpoint documentation",
-    "contactPoint":          "the dataset's contact point",
+    "contactPoint":          "the contact point",
+    "title":                 "the title",
+    "description":           "the description",
     "page":                  "the documentation/reference page",
     "rights":                "the rights statement",
     "license":               "the license",
@@ -3413,7 +3423,7 @@ _HVD_PATH_LABELS = {
 # The license-vocabulary-match warning has no resultPath (it's a Node-level
 # `sh:or` over several equivalence predicates), so it's recognised by these
 # predicate names appearing together in pySHACL's generated message instead.
-_LICENSE_VOCAB_MARKERS = ("skos:exactMatch", "owl:sameAs", "skos:broadMatch")
+_LICENSE_VOCAB_MARKERS = ("skos:exactMatch", "owl:sameAs", "skos:narrowMatch")
 
 
 def _generic_property_message(path_s: str, comp, path_labels: dict) -> str | None:
@@ -3438,6 +3448,22 @@ def _generic_property_message(path_s: str, comp, path_labels: dict) -> str | Non
 
 
 def _friendly_shacl_message(path_s: str, comp, raw_msg: str) -> str:
+    # --- DCAT-AP HVD 3.0.1 rules ---
+    if comp == _SH_NS.XoneConstraintComponent and "downloadURL" in raw_msg:
+        return ("A distribution must be EITHER a bulk download (it has a download URL) OR give access to an API (it has an access service) "
+                "-- not both and not neither. Split it into two distributions.")
+    if "most granular" in raw_msg or (path_s.endswith("hvdCategory") and comp == _SH_NS.NodeConstraintComponent):
+        return "The HVD category isn't the most precise one: choose its most specific sub-category (a narrower category exists)."
+    if comp == _SH_NS.QualifiedMinCountConstraintComponent and path_s.endswith(("title", "description")):
+        which = "description" if path_s.endswith("description") else "title"
+        return f"There is no English {which} (HVD reporting requires one; the EU's translation service can also add it)."
+    if comp == _SH_NS.DatatypeConstraintComponent and path_s.endswith(("title", "description")):
+        return "The text has no language tag (it must be a language-tagged text, e.g. @el or @en)."
+    if comp == _SH_NS.OrConstraintComponent and "license" in raw_msg and "rights" in raw_msg:
+        return "No licence and no rights statement: HVD requires legal information on every distribution and API."
+    if comp == _SH_NS.OrConstraintComponent and ("hasEmail" in raw_msg or "hasURL" in raw_msg):
+        return "The contact point has neither an email address nor a web address (recommended)."
+
     if "applicableLegislation" in path_s:
         if comp == _SH_NS.ClassConstraintComponent:
             return ("The cited legislation isn't linked to a recognized EU legal "
@@ -3477,18 +3503,39 @@ def _dedupe_shacl_details(entries: list) -> list:
     return deduped
 
 
+# The EU authority licence documents are merged into the graph so a licence can be recognised (_augment_with_vocab); DCAT-AP HVD 3.0.1's own
+# LicenseDocument shape then objects to THE EU'S document (it carries two skos:exactMatch, targets that are not typed skos:Concept). That is
+# vocabulary data we merged, not the provider's metadata, so results about those nodes are dropped.
+_EU_LICENCE_AUTHORITY = "http://publications.europa.eu/resource/authority/licence/"
+
+
+def _hvd_shape_owner(shape) -> str:
+    """The node shape a result's source shape belongs to (dcat:DatasetShape, dcat:DistributionShape, ...), found through sh:property. In 3.0.1
+    the property shapes are blank nodes or named like `...#dcat:DatasetShape/API`, so a plain suffix test on the shape does not work; a
+    node-level shape (an sh:or / sh:xone one) has no owner and is returned as is."""
+    node = shape
+    if isinstance(node, rdflib.URIRef) and "/.well-known/genid/" in str(node):
+        node = node.de_skolemize()   # pyshacl may hand a blank-node shape back as a skolemized IRI
+    owner = _HVD_SHAPES_GRAPH.value(predicate=_SH_NS.property, object=node)
+    return str(owner if owner is not None else shape)
+
+
 def _classify_shacl_results(results_graph: "rdflib.Graph"):
+    """-> (violations, warnings, legal_citation_issue, no_api_access). A Warning (DCAT-AP HVD 3.0.1: no English title or description, no
+    distribution at all, contact point / licence-mapping recommendations) is reported but never fails a dataset."""
     violations, warnings = [], []
     legal_citation_issue = False
     no_api_access = False
     for r in results_graph.subjects(rdflib.RDF.type, _SH_NS.ValidationResult):
+        if str(results_graph.value(r, _SH_NS.focusNode) or "").startswith(_EU_LICENCE_AUTHORITY):
+            continue   # about the EU's own licence document, which we merged in -- not the provider's data
         sev   = results_graph.value(r, _SH_NS.resultSeverity)
         msg   = results_graph.value(r, _SH_NS.resultMessage)
         path  = results_graph.value(r, _SH_NS.resultPath)
         shape = results_graph.value(r, _SH_NS.sourceShape)
         comp  = results_graph.value(r, _SH_NS.sourceConstraintComponent)
-        path_s  = str(path) if path is not None else ""
-        shape_s = str(shape) if shape is not None else ""
+        path_s  = str(path) if isinstance(path, rdflib.URIRef) else ""
+        owner_s = _hvd_shape_owner(shape)
         raw_msg = str(msg) if msg else ""
         entry = {
             "severity":    "violation" if sev == _SH_NS.Violation else "warning",
@@ -3507,7 +3554,7 @@ def _classify_shacl_results(results_graph: "rdflib.Graph"):
             # confirmed against a real dataset with a properly-linked
             # eli:LegalResource citation that was wrongly flagged before this
             # fix, solely because its accompanying DataService lacked one.
-            if "applicableLegislation" in path_s and ("DatasetShape" in shape_s or "DistributionShape" in shape_s):
+            if path_s.endswith("applicableLegislation") and (owner_s.endswith("dcat:DatasetShape") or owner_s.endswith("dcat:DistributionShape")):
                 legal_citation_issue = True
             # The MinCount("has an accessService, or is served by one") check
             # uses a compound SHACL property-path as resultPath (not a plain
@@ -3520,7 +3567,8 @@ def _classify_shacl_results(results_graph: "rdflib.Graph"):
             # access" -- only the MinCount failure means one is genuinely
             # absent, confirmed against a real dataset that has an inline
             # (blank-node) API and was wrongly flagged before this fix.
-            if shape_s.endswith("DatasetShape/API") and comp == _SH_NS.MinCountConstraintComponent:
+            # (3.0.1: that compound-path property shape is a blank node, so it is recognised by its path being a blank node + MinCount.)
+            if isinstance(path, rdflib.BNode) and comp == _SH_NS.MinCountConstraintComponent and owner_s.endswith("dcat:DatasetShape"):
                 no_api_access = True
         else:
             warnings.append(entry)
@@ -3567,11 +3615,11 @@ def _hvd_check_one(name: str) -> dict:
         graph = _fetch_dataset_rdf_graph(name, _HVD_CHECK_TIMEOUT)
         _augment_with_vocab(graph)
 
-        conforms, results_graph, _ = pyshacl.validate(
-            graph, shacl_graph=_HVD_SHAPES_TTL, shacl_graph_format="turtle",
-            advanced=True, inference="rdfs", debug=False,
+        _conforms, results_graph, _ = pyshacl.validate(
+            graph, shacl_graph=_HVD_SHAPES_GRAPH, advanced=True, inference="rdfs", debug=False,
         )
         violations, warnings, legal_citation_issue, no_api_access = _classify_shacl_results(results_graph)
+        conforms = not violations   # pyshacl's own flag would also fail the dataset for a Warning
 
         title = None
         for t in graph.objects(None, _DCT_NS.title):
@@ -3585,9 +3633,9 @@ def _hvd_check_one(name: str) -> dict:
                 publisher_name = str(name_lit)
                 break
 
-        # DCAT-AP HVD 3.0.0: "Bulk downloads should be encoded as a Distribution" and downloadURL is "preferred" -- a STRONG RECOMMENDATION, not
-        # a requirement. So a dataset without any dcat:downloadURL is reported (a warning entry, a card, an icon) but is NOT flagged as
-        # non-compliant. (The SHACL shapes only require an accessURL.)
+        # DCAT-AP HVD: "Bulk downloads should be encoded as a Distribution" -- a STRONG RECOMMENDATION. The shapes only warn when a dataset has no
+        # distribution AT ALL (and require every distribution to be a bulk download OR an API, exactly one); a dataset none of whose distributions
+        # has a dcat:downloadURL is reported here (a warning entry, a card, an icon, a filter, the export) but is NOT made non-compliant.
         no_bulk_download = not any(True for _ in graph.subjects(_DCAT_NS.downloadURL, None))
         details = _dedupe_shacl_details(violations + warnings)
         if no_bulk_download:
