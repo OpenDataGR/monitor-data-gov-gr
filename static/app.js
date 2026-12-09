@@ -231,6 +231,10 @@ const TRANSLATIONS = {
     'quality.dcat_kpi_ok': 'Conforming', 'quality.dcat_checks_panel': 'All checks (click one to list the datasets that fail it)', 'quality.dcat_panel_status': 'Status',
     'quality.dcat_panel_props': 'Failing properties (datasets)', 'quality.dcat_panel_noprops': 'No property statistics yet: run the check.', 'quality.dcat_no_property': '(no property)',
     'quality.dcat_panel_rerun': 'Counts are from the last full run; per-dataset lists appear after the next run.',
+    'recheck.btn': 'Check again', 'recheck.hint': 'Re-validates only this dataset now. Use it after you changed the dataset in the portal.', 'recheck.running': 'Checking…',
+    'recheck.done': 'Dataset re-checked', 'recheck.now_ok': 'No findings any more.', 'recheck.still': 'Still {n} finding(s).', 'recheck.failed': 'Could not re-check',
+    'fix.portal': 'portal', 'fix.portal_hint': 'Caused by how the portal exports the data (reported to the portal team). You cannot change it in the dataset form.',
+    'fix.kpi': 'You can fix', 'fix.note': 'Findings tagged "portal" (grey) come from how the portal exports the data, not from what you entered, and are being fixed centrally. "You can fix" counts datasets with at least one finding you can change in the dataset form.',
     'quality.cat_vocabulary': 'vocabulary',
     'quality.cat_type': 'type',
     'quality.cat_blank_node': 'blank node',
@@ -952,6 +956,10 @@ const TRANSLATIONS = {
     'quality.dcat_kpi_ok': 'Συμμορφούμενα', 'quality.dcat_checks_panel': 'Όλοι οι έλεγχοι (κλικ για να δείτε τα σύνολα που αποτυγχάνουν)', 'quality.dcat_panel_status': 'Κατάσταση',
     'quality.dcat_panel_props': 'Ιδιότητες που αποτυγχάνουν (σύνολα δεδομένων)', 'quality.dcat_panel_noprops': 'Δεν υπάρχουν ακόμη στατιστικά ιδιοτήτων: εκτελέστε τον έλεγχο.', 'quality.dcat_no_property': '(χωρίς ιδιότητα)',
     'quality.dcat_panel_rerun': 'Οι αριθμοί προέρχονται από την τελευταία πλήρη εκτέλεση· οι λίστες ανά σύνολο εμφανίζονται μετά την επόμενη εκτέλεση.',
+    'recheck.btn': 'Νέος έλεγχος', 'recheck.hint': 'Ελέγχει ξανά μόνο αυτό το σύνολο τώρα. Χρησιμοποιήστε το αφού αλλάξετε το σύνολο στην πύλη.', 'recheck.running': 'Έλεγχος…',
+    'recheck.done': 'Το σύνολο ελέγχθηκε ξανά', 'recheck.now_ok': 'Δεν υπάρχουν πλέον ευρήματα.', 'recheck.still': 'Παραμένουν {n} ευρήματα.', 'recheck.failed': 'Ο νέος έλεγχος δεν ήταν δυνατός',
+    'fix.portal': 'πύλη', 'fix.portal_hint': 'Οφείλεται στον τρόπο που η πύλη εξάγει τα δεδομένα (έχει αναφερθεί στην ομάδα της πύλης). Δεν αλλάζει από τη φόρμα του συνόλου δεδομένων.',
+    'fix.kpi': 'Διορθώνονται από εσάς', 'fix.note': 'Τα ευρήματα με την ένδειξη «πύλη» (γκρι) οφείλονται στον τρόπο που η πύλη εξάγει τα δεδομένα και όχι σε όσα καταχωρίσατε, και διορθώνονται κεντρικά. Το «Διορθώνονται από εσάς» μετρά τα σύνολα με τουλάχιστον ένα εύρημα που αλλάζει από τη φόρμα του συνόλου δεδομένων.',
     'quality.cat_vocabulary': 'λεξιλόγιο',
     'quality.cat_type': 'τύπος',
     'quality.cat_blank_node': 'κενός κόμβος',
@@ -3215,6 +3223,8 @@ const HVD_SPEC_COLS = [
 HVD_FILTER_PREDICATES['eu_clean']    = d => _hvdMxFails(d) === 0;
 HVD_FILTER_PREDICATES['eu_findings'] = d => _hvdMxFails(d) > 0;
 HVD_FILTER_PREDICATES['spec_ok']     = d => !!d.conforms;
+HVD_FILTER_PREDICATES['fixable']     = d => HVD_MATRIX.some(([, ids]) => ids.some(id => !HVD_PORTAL_EU.has(id) && d.eu_findings && d.eu_findings[id])) ||
+  HVD_SPEC_COLS.some(([k, f]) => HVD_ORG_SPEC.includes(k) && f(d));
 HVD_FILTER_PREDICATES['license_issue'] = d => !!d.license_status && d.license_status !== 'open';
 const _hvdAllFails = d => _hvdMxFails(d) + HVD_SPEC_COLS.reduce((n, [, f]) => n + (f(d) ? 1 : 0), 0);
 const _hvdMxFails = d => _hvdMxIds.reduce((n, id) => n + ((d.eu_findings && d.eu_findings[id]) ? 1 : 0), 0);
@@ -3260,7 +3270,8 @@ function _hvdEuHeaderHtml(s) {
       <details class="mb-3"><summary class="small fw-semibold" style="cursor:pointer"><i class="bi bi-list-check me-1"></i>${esc(t('hvd_ui.checks_panel'))}</summary>
         <div id="hvdChecksPanel" class="row g-3 mt-1"></div></details>
       <div id="hvdKpis" class="d-flex flex-wrap gap-3"></div>
-      <p class="text-muted small mt-2 mb-0"><i class="bi bi-info-circle me-1"></i>${esc(t('hvd_ui.legend'))}</p>
+      <p class="text-muted small mt-2 mb-1"><i class="bi bi-info-circle me-1"></i>${esc(t('hvd_ui.legend'))}</p>
+      ${_fixNoteHtml()}
     </div>`;
 }
 
@@ -3272,7 +3283,8 @@ function _renderHvdKpis() {
   el.innerHTML = _kpiBox(s.checked, t('quality.hvd_checked'), '', null, !f.size, 'toggleHvdCardFilter', 'clearHvdCardFilters') +
     _kpiBox(s.checked - withFindings, t('hvd_ui.kpi_clean'), 'text-success', 'eu_clean', f.has('eu_clean'), 'toggleHvdCardFilter', 'clearHvdCardFilters') +
     _kpiBox(withFindings, t('hvd_ui.kpi_findings'), 'text-danger', 'eu_findings', f.has('eu_findings'), 'toggleHvdCardFilter', 'clearHvdCardFilters') +
-    _kpiBox(s.conforms ?? 0, t('hvd_ui.kpi_spec'), 'text-primary', 'spec_ok', f.has('spec_ok'), 'toggleHvdCardFilter', 'clearHvdCardFilters');
+    _kpiBox(s.conforms ?? 0, t('hvd_ui.kpi_spec'), 'text-primary', 'spec_ok', f.has('spec_ok'), 'toggleHvdCardFilter', 'clearHvdCardFilters') +
+    _kpiBox(rows.filter(HVD_FILTER_PREDICATES.fixable).length, t('fix.kpi'), 'text-warning', 'fixable', f.has('fixable'), 'toggleHvdCardFilter', 'clearHvdCardFilters');
 }
 
 function setHvdEuCheck(id) {
@@ -3343,7 +3355,8 @@ function _renderHvdMatrix(wrap, datasets) {
   const detailCol = (d, g) => {
     const fails = _hvdGroupFails(d, g);
     const list = fails.length
-      ? fails.map(([id, n, kind]) => `<li class="text-danger" title="${esc(kind === 'spec' ? '' : t('hvd_eu.' + id))}">${esc(label(kind, id))}${n > 1 && !(kind === 'spec' && id === 'non_conforming') ? ` ×${n}` : ''}</li>`).join('')
+      ? fails.map(([id, n, kind]) => { const portal = kind === 'eu' ? HVD_PORTAL_EU.has(id) : id === 'legal_citation_issue';
+          return `<li class="${portal ? 'text-muted' : 'text-danger'}" title="${esc(kind === 'spec' ? '' : t('hvd_eu.' + id))}">${esc(label(kind, id))}${n > 1 && !(kind === 'spec' && id === 'non_conforming') ? ` ×${n}` : ''}${portal ? _portalTagHtml() : ''}</li>`; }).join('')
       : `<li class="text-success list-unstyled ps-0">✓ ${esc(t('hvd_ui.all_fine'))}</li>`;
     return `<div class="col-lg-3 col-md-6"><div class="fw-semibold text-uppercase text-muted mb-1" style="font-size:.72rem">${esc(t(g === 'spec' ? 'hvd_ui.scope_spec' : 'hvd_eu.scope_' + g))}</div><ul class="small mb-0 ps-3">${list}</ul></div>`;
   };
@@ -3362,7 +3375,7 @@ function _renderHvdMatrix(wrap, datasets) {
         ${HVD_GROUPS.map(g => pill(d, g)).join('')}
         <td class="text-muted" style="width:28px"><i class="bi bi-chevron-down"></i></td>
       </tr>
-      <tr class="d-none"><td colspan="7" class="bg-body-tertiary"><div class="row g-3 py-1">${HVD_GROUPS.map(g => detailCol(d, g)).join('')}</div>${specMsgs(d)}</td></tr>`).join('');
+      <tr class="d-none"><td colspan="7" class="bg-body-tertiary">${_recheckBtnHtml('hvd', d.name)}<div class="row g-3 py-1">${HVD_GROUPS.map(g => detailCol(d, g)).join('')}</div>${specMsgs(d)}</td></tr>`).join('');
   const more = sorted.length > shown.length
     ? `<div class="text-center mt-2"><button class="btn btn-sm btn-outline-secondary" onclick="showMoreHvdMatrix()">${esc(t('hvd_ui.show_more').replace('{n}', fmt(sorted.length - shown.length)))}</button></div>` : '';
   wrap.innerHTML = `
@@ -3999,6 +4012,7 @@ let _dcatSummaryCards = [];
 const DCAT_FILTER_PREDICATES = {
   non_conforming:   d => !d.conforms,
   conforming:       d => !!d.conforms,
+  fixable:          d => (d.props || []).some(p => !_isPortalProp(p)),
   vocabulary_issue: d => d.vocabulary_issue,
   structural_issue: d => d.structural_issue,
   data_service:     d => d.pkg_type === 'data-service',
@@ -4038,6 +4052,50 @@ function _byTypeLineHtml(s, withServiceNote = true) {
   return `<div class="mb-1 small fw-semibold">${parts.join(' &middot; ')}</div>${note}`;
 }
 
+// ── Who can fix a finding ── Some findings are caused by how the PORTAL exports the data (the contractor list in CLAUDE.md), not by what the
+// organization entered in the dataset form. Those are shown grey with a "portal" tag so an owner can see what is theirs to fix.
+const HVD_PORTAL_EU = new Set(['dataset_no_granular_category', 'api_no_granular_category', 'api_no_endpoint_description']);
+const HVD_ORG_SPEC = ['no_api_access', 'license_issue', 'publisher_mismatch'];
+const PORTAL_PROP_LOCAL = new Set(['format', 'byteSize', 'mediaType', 'applicableLegislation', 'identifier', 'language', 'algorithm', 'checksumValue', 'checksum']);
+const _isPortalProp = iri => PORTAL_PROP_LOCAL.has(String(iri || '').split(/[#/]/).pop());
+function _portalTagHtml() {
+  return ` <span class="badge bg-secondary-subtle text-secondary-emphasis" style="font-size:.65rem" title="${esc(t('fix.portal_hint'))}">${esc(t('fix.portal'))}</span>`;
+}
+function _fixNoteHtml() {
+  return `<p class="text-muted small mb-2"><i class="bi bi-info-circle me-1"></i>${esc(t('fix.note'))}</p>`;
+}
+
+// ── "Check this dataset again" ── an owner who fixed a dataset in the portal sees the new result without waiting for a whole run.
+// Re-validates only that dataset on the server, then reloads the list keeping the filters and the search text.
+const _QUALITY_UI = {
+  hvd:    { filters: () => _hvdActiveFilters,    set: f => { _hvdActiveFilters = f; },    render: r => _renderHvdCheck(r),    table: () => _renderHvdTable(),    search: 'hvdResultsSearchInput' },
+  dcat:   { filters: () => _dcatActiveFilters,   set: f => { _dcatActiveFilters = f; },   render: r => _renderDcatCheck(r),   table: () => _renderDcatTable(),   search: 'dcatResultsSearchInput' },
+  geodcat:{ filters: () => _geodcatActiveFilters, set: f => { _geodcatActiveFilters = f; }, render: r => _renderGeoDcatCheck(r), table: () => _renderGeoDcatTable(), search: 'geodcatResultsSearchInput' },
+};
+
+function _recheckBtnHtml(kind, name) {
+  return `<div class="d-flex justify-content-end mb-1"><button type="button" class="btn btn-sm btn-outline-primary" title="${esc(t('recheck.hint'))}"
+    onclick="event.stopPropagation();recheckQualityDataset('${kind}','${esc(name)}',this)"><i class="bi bi-arrow-repeat me-1"></i>${esc(t('recheck.btn'))}</button></div>`;
+}
+
+async function recheckQualityDataset(kind, name, btn) {
+  const label = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>${esc(t('recheck.running'))}`;
+  try {
+    const r = await fetch(API_BASE + `api/quality/${kind}-check/recheck`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || r.status);
+    const u = _QUALITY_UI[kind], keep = new Set(u.filters()), q = show(u.search).value;
+    const res = await fetch(API_BASE + `api/quality/${kind}-check`).then(x => x.json());
+    if (res.result) { u.render(res.result); u.set(keep); show(u.search).value = q; u.table(); }
+    showToast(t('recheck.done'), data.conforms ? t('recheck.now_ok') : t('recheck.still').replace('{n}', data.violation_count));
+  } catch (e) {
+    showToast(t('recheck.failed'), e.message);
+    btn.disabled = false; btn.innerHTML = label;
+  }
+}
+
 // A headline number that is also a filter. key null = "everything" (clears the filters); `active` highlights it.
 function _kpiBox(n, label, cls, key, active, fn, clearFn) {
   const click = key ? `${fn}('${key}')` : `${clearFn}()`;
@@ -4062,7 +4120,9 @@ function _renderDcatKpis() {
   const f = _dcatActiveFilters;
   el.innerHTML = _kpiBox(s.checked, t('quality.hvd_checked'), '', null, !f.size, 'toggleDcatCardFilter', 'clearDcatCardFilters') +
     _kpiBox(s.conforms ?? 0, t('quality.dcat_kpi_ok'), 'text-success', 'conforming', f.has('conforming'), 'toggleDcatCardFilter', 'clearDcatCardFilters') +
-    _kpiBox((s.checked || 0) - (s.conforms || 0), t('quality.hvd_non_conforming'), 'text-danger', 'non_conforming', f.has('non_conforming'), 'toggleDcatCardFilter', 'clearDcatCardFilters');
+    _kpiBox((s.checked || 0) - (s.conforms || 0), t('quality.hvd_non_conforming'), 'text-danger', 'non_conforming', f.has('non_conforming'), 'toggleDcatCardFilter', 'clearDcatCardFilters') +
+    ((_dcatLastResult.datasets || []).some(d => d.props)
+      ? _kpiBox((_dcatLastResult.datasets || []).filter(DCAT_FILTER_PREDICATES.fixable).length, t('fix.kpi'), 'text-warning', 'fixable', f.has('fixable'), 'toggleDcatCardFilter', 'clearDcatCardFilters') : '');
 }
 
 function _renderDcatSummaryCards() {
@@ -4233,6 +4293,7 @@ function _renderDcatCheck(result) {
       </div>
       <div id="dcatEuSearchSlot" class="mb-3"></div>
       <div id="dcatKpis" class="d-flex flex-wrap gap-3 mb-2"></div>
+      ${_fixNoteHtml()}
       ${_byTypeLineHtml(s)}
       <details class="mb-2"><summary class="small fw-semibold" style="cursor:pointer"><i class="bi bi-list-check me-1"></i>${esc(t('quality.dcat_checks_panel'))}</summary>
         <div id="dcatChecksPanel" class="row g-3 mt-1"></div></details>
@@ -4362,7 +4423,7 @@ function qMsg(m) {
 }
 
 function _qualityViolationList(details) {
-  return `<ul class="small mb-0 mt-1">${(details || []).map(v => `<li class="${v.severity === 'violation' ? 'text-danger' : 'text-warning'}" title="${esc(v.raw_message || '')}">${esc(qMsg(v.message))}${v.count > 1 ? ` <span class="text-muted">(×${v.count})</span>` : ''}${_qualityCategoryTag(v)}</li>`).join('')}</ul>`;
+  return `<ul class="small mb-0 mt-1">${(details || []).map(v => `<li class="${_isPortalProp(v.path) ? 'text-muted' : v.severity === 'violation' ? 'text-danger' : 'text-warning'}" title="${esc(v.raw_message || '')}">${esc(qMsg(v.message))}${v.count > 1 ? ` <span class="text-muted">(×${v.count})</span>` : ''}${_qualityCategoryTag(v)}${_isPortalProp(v.path) ? _portalTagHtml() : ''}</li>`).join('')}</ul>`;
 }
 
 // Findings that do not count toward DCAT-AP compliance (the EU scores the structural rules only) carry their kind.
@@ -4461,7 +4522,7 @@ function _renderDcatTable() {
         <td class="text-center">${flag(d.vocabulary_issue, t('quality.dcat_vocabulary_issue'))}</td>
         <td class="text-muted" style="width:28px"><i class="bi bi-chevron-down"></i></td>
       </tr>
-      <tr class="d-none"><td colspan="6" class="bg-body-tertiary">${Array.isArray(d.details)
+      <tr class="d-none"><td colspan="6" class="bg-body-tertiary">${_recheckBtnHtml('dcat', d.name)}${Array.isArray(d.details)
         ? _qualityViolationList(d.details)
         : d.has_details ? '<div class="small text-muted" data-dcat-details>…</div>' : `<div class="small text-success" data-dcat-details>✓ ${esc(t('hvd_ui.all_fine'))}</div>`}</td></tr>`).join('');
   const more = sorted.length > shown.length
@@ -4522,6 +4583,7 @@ let _geodcatSummaryCards = [];
 const GEODCAT_FILTER_PREDICATES = {
   non_conforming: d => !d.conforms,
   conforming:     d => !!d.conforms,
+  fixable:        d => (d.props || []).some(p => !_isPortalProp(p)),
   data_service:   d => d.pkg_type === 'data-service',
 };
 
@@ -4552,7 +4614,9 @@ function _renderGeoDcatKpis() {
   const f = _geodcatActiveFilters;
   el.innerHTML = _kpiBox(s.checked, t('quality.hvd_checked'), '', null, !f.size, 'toggleGeoDcatCardFilter', 'clearGeoDcatCardFilters') +
     _kpiBox(s.conforms ?? 0, t('quality.dcat_kpi_ok'), 'text-success', 'conforming', f.has('conforming'), 'toggleGeoDcatCardFilter', 'clearGeoDcatCardFilters') +
-    _kpiBox((s.checked || 0) - (s.conforms || 0), t('quality.hvd_non_conforming'), 'text-danger', 'non_conforming', f.has('non_conforming'), 'toggleGeoDcatCardFilter', 'clearGeoDcatCardFilters');
+    _kpiBox((s.checked || 0) - (s.conforms || 0), t('quality.hvd_non_conforming'), 'text-danger', 'non_conforming', f.has('non_conforming'), 'toggleGeoDcatCardFilter', 'clearGeoDcatCardFilters') +
+    ((_geodcatLastResult.datasets || []).some(d => d.props)
+      ? _kpiBox((_geodcatLastResult.datasets || []).filter(GEODCAT_FILTER_PREDICATES.fixable).length, t('fix.kpi'), 'text-warning', 'fixable', f.has('fixable'), 'toggleGeoDcatCardFilter', 'clearGeoDcatCardFilters') : '');
 }
 
 function _renderGeoDcatSummaryCards() {
@@ -4715,6 +4779,7 @@ function _renderGeoDcatCheck(result) {
       </div>
       <div id="geodcatEuSearchSlot" class="mb-3"></div>
       <div id="geodcatKpis" class="d-flex flex-wrap gap-3 mb-2"></div>
+      ${_fixNoteHtml()}
       ${_byTypeLineHtml(s)}
       <details class="mb-2"><summary class="small fw-semibold" style="cursor:pointer"><i class="bi bi-list-check me-1"></i>${esc(t('quality.dcat_checks_panel'))}</summary>
         <div id="geodcatChecksPanel" class="row g-3 mt-1"></div></details>
@@ -4817,7 +4882,7 @@ function _renderGeoDcatTable() {
         <td class="text-center">${d.conforms ? '<span class="text-success opacity-75">✓</span>' : `<span class="badge bg-danger bg-opacity-75">✗ ${d.violation_count}</span>`}</td>
         <td class="text-muted" style="width:28px"><i class="bi bi-chevron-down"></i></td>
       </tr>
-      <tr class="d-none"><td colspan="4" class="bg-body-tertiary">${Array.isArray(d.details)
+      <tr class="d-none"><td colspan="4" class="bg-body-tertiary">${_recheckBtnHtml('geodcat', d.name)}${Array.isArray(d.details)
         ? _qualityViolationList(d.details)
         : d.has_details ? '<div class="small text-muted" data-geodcat-details>…</div>' : `<div class="small text-success" data-geodcat-details>✓ ${esc(t('hvd_ui.all_fine'))}</div>`}</td></tr>`).join('');
   const more = sorted.length > shown.length

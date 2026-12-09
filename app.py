@@ -678,6 +678,7 @@ _ORG_SCOPE_ALLOWED = [
     (("GET",), re.compile(r"^/api/stats/dataset-growth$")),     # scoped: their own datasets over time
     (("GET",), re.compile(r"^/api/datasets/(?!geo-locations$|formats$|search$)[^/]+$")),
     (("GET",), re.compile(r"^/api/quality/[a-z]+-check(/export|/details)?$")),
+    (("POST",), re.compile(r"^/api/quality/(hvd|dcat|geodcat)-check/recheck$")),   # re-check one of THEIR datasets (the route verifies the organization)
     (("GET",), re.compile(r"^/api/organizations(/[^/]+)?$")),
     (("GET",), re.compile(r"^/api/matomo/(top-datasets|top-downloads|top-api-calls|dataset-stats|dataset-analytics)$")),
 ]
@@ -4239,7 +4240,7 @@ _QUALITY_CHECKS = {
         "status_model": HvdCheckStatus, "stale_after": _HVD_CHECK_STALE_AFTER,
         "cache_model": HvdCheckCache, "dataset_cache_model": HvdDatasetCheckCache,
         "run_fn": _do_run_hvd_check,
-        "list_datasets": _list_hvd_datasets, "check_one": _hvd_check_one,
+        "list_datasets": _list_hvd_datasets, "scope_fq": '-hvd_category:"[]"', "check_one": _hvd_check_one,
         "check_version": _HVD_CHECK_VERSION, "concurrency": _HVD_CHECK_CONCURRENCY,
         "augment_row": _hvd_augment_row, "finalize_datasets": _hvd_finalize_datasets,
         "summary_flag_fields": [
@@ -4279,7 +4280,7 @@ _QUALITY_CHECKS = {
         "status_model": DcatApCheckStatus, "stale_after": _DCAT_CHECK_STALE_AFTER,
         "cache_model": DcatApCheckCache, "dataset_cache_model": DcatApDatasetCheckCache,
         "run_fn": _do_run_dcat_check,
-        "list_datasets": _list_all_datasets, "check_one": _dcat_check_one,
+        "list_datasets": _list_all_datasets, "scope_fq": "", "check_one": _dcat_check_one,
         "check_version": _DCAT_CHECK_VERSION, "concurrency": _DCAT_CHECK_CONCURRENCY,
         "augment_row": _typed_augment_row, "finalize_datasets": _nonconforming_finalize_datasets,
         "records_export_kind": True,
@@ -4308,7 +4309,7 @@ _QUALITY_CHECKS = {
         "status_model": GeoDcatCheckStatus, "stale_after": _GEODCAT_CHECK_STALE_AFTER,
         "cache_model": GeoDcatCheckCache, "dataset_cache_model": GeoDcatDatasetCheckCache,
         "run_fn": _do_run_geodcat_check,
-        "list_datasets": _list_geo_datasets, "check_one": _geodcat_check_one,
+        "list_datasets": _list_geo_datasets, "scope_fq": "dcat_type:*GEOSPATIAL*", "check_one": _geodcat_check_one,
         "check_version": _GEODCAT_CHECK_VERSION, "concurrency": _GEODCAT_CHECK_CONCURRENCY,
         "augment_row": _typed_augment_row, "finalize_datasets": _nonconforming_finalize_datasets,
         "records_export_kind": True,
@@ -4823,6 +4824,131 @@ def check_dataset_details(check_type):
     except (TypeError, ValueError):
         details = []
     return jsonify({"name": name, "details": details})
+
+
+# ── Re-check ONE dataset (the owner's "I fixed it" button) ────────────────────────────────────────────────────────────────
+# The whole-run result is only rebuilt by a run (hours; HVD/DCAT-AP start 24 h after the last finish). So an organization that fixes a dataset
+# cannot see it. This validates just that dataset, refreshes its per-dataset cache row and patches its row (and the headline numbers) in the
+# stored result. The validation runs in a short-lived spawn process, like a run's workers, so a web worker never grows by a SHACL run.
+_RECHECK_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,199}$")
+_RECHECK_COOLDOWN = 30        # seconds between re-checks of the same dataset by the same user
+_RECHECK_MAX_INFLIGHT = 2     # per web worker
+_RECHECK_TIMEOUT = 150
+_recheck_lock = threading.Lock()
+_recheck_last: dict = {}
+_recheck_inflight = 0
+
+
+def _run_check_one_isolated(check_type: str, name: str) -> dict:
+    """check_one(name) in a one-shot spawn process (so SHACL's memory never lands in a web worker); {"error": ...} on failure."""
+    cfg = _QUALITY_CHECKS[check_type]
+    pool = ProcessPoolExecutor(max_workers=1, mp_context=_MP_SPAWN_CONTEXT)
+    procs = []
+    try:
+        fut = pool.submit(cfg["check_one"], name)
+        procs = list((getattr(pool, "_processes", None) or {}).values())
+        return fut.result(timeout=_RECHECK_TIMEOUT)
+    except Exception as exc:
+        return {"name": name, "error": str(exc) or exc.__class__.__name__}
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+        _reap_pool_processes(procs)
+
+
+def _props_of(details) -> dict:
+    agg = _new_violation_agg()
+    _accumulate_violation_props(agg, details)
+    return agg
+
+
+def _patch_check_blob(check_type: str, cfg: dict, row: dict, old_result: dict | None) -> None:
+    """Puts one freshly checked row into the stored whole-run result and moves the headline numbers by its delta. HVD keeps every
+    row; DCAT-AP / GeoDCAT-AP keep only non-conforming ones, so a row that now conforms leaves the list and one that no longer does joins it."""
+    with app.app_context():
+        rec = cfg["cache_model"].query.get(1)
+        if not rec:
+            return
+        data = rec.data()
+        datasets = [d for d in (data.get("datasets") or []) if d.get("name") != row["name"]]
+        new_row = dict(row)
+        kept = cfg["finalize_datasets"]([new_row])
+        if kept:
+            datasets.append(_slim_row(kept[0]) if cfg.get("slim_blob") else kept[0])
+        data["datasets"] = datasets
+        summary = data.setdefault("summary", {})
+        pkg = row.get("pkg_type") or "dataset"
+        was, now = bool(old_result and old_result.get("conforms")), bool(row.get("conforms"))
+        if old_result is None:
+            summary["checked"] = summary.get("checked", 0) + 1
+        if was != now:
+            summary["conforms"] = max(0, summary.get("conforms", 0) + (1 if now else -1))
+            bt = (summary.get("by_type") or {}).get(pkg)
+            if bt is not None:
+                bt["conforms"] = max(0, bt.get("conforms", 0) + (1 if now else -1))
+        for key, predicate in cfg["summary_flag_fields"]:
+            summary[key] = sum(1 for r in datasets if predicate(r))
+        if cfg.get("summary_extra"):
+            summary.update(cfg["summary_extra"](datasets))
+        if data.get("violation_properties") is not None:
+            old_p, new_p = _props_of((old_result or {}).get("details")), _props_of(row.get("details"))
+            vp = data["violation_properties"]
+            for path in set(old_p["props"]) | set(new_p["props"]):
+                e = vp.setdefault(path, {"violations": 0, "datasets": 0})
+                for k in ("violations", "datasets"):
+                    e[k] += new_p["props"].get(path, {}).get(k, 0) - old_p["props"].get(path, {}).get(k, 0)
+                if e["violations"] <= 0 and e["datasets"] <= 0:
+                    del vp[path]
+            data["datasets_with_violations"] = max(0, data.get("datasets_with_violations", 0) + new_p["datasets_with"] - old_p["datasets_with"])
+        rec.data_json = json.dumps(data)
+        db.session.commit()
+
+
+@app.route("/api/quality/<check_type>-check/recheck", methods=["POST"])
+def recheck_dataset(check_type):
+    global _recheck_inflight
+    cfg = _QUALITY_CHECKS.get(check_type)
+    if not cfg:
+        return jsonify({"error": "Unknown check type"}), 404
+    body = freq.get_json(silent=True) or {}
+    name = str(body.get("name") or "").strip()
+    if not _RECHECK_NAME.match(name):
+        return jsonify({"error": "Invalid dataset name"}), 400
+    scope = _session_org_scope()
+    try:
+        found = [d for d in _list_packages(f'name:"{name}"' + (f' AND {cfg["scope_fq"]}' if cfg["scope_fq"] else "")) if d["name"] == name]
+    except Exception:
+        return jsonify({"error": "The portal could not be reached; try again in a minute."}), 502
+    # not theirs and not part of this check look the same: never confirm that another organization's dataset exists
+    if not found or (scope is not None and found[0]["org_slug"] not in scope):
+        return jsonify({"error": "That dataset is not part of this check."}), 404
+    d = found[0]
+    who = session.get("user_id") or session.get("email") or "anon"
+    now = time.time()
+    with _recheck_lock:
+        if now - _recheck_last.get((who, check_type, name), 0) < _RECHECK_COOLDOWN or _recheck_inflight >= _RECHECK_MAX_INFLIGHT:
+            return jsonify({"error": "Please wait a moment before checking again."}), 429
+        _recheck_last[(who, check_type, name)] = now
+        _recheck_inflight += 1
+        for k in [k for k, v in _recheck_last.items() if now - v > 600]:
+            del _recheck_last[k]
+    try:
+        model = cfg["dataset_cache_model"]
+        prior = model.query.get(name)
+        old_result = None
+        if prior and prior.result_json:
+            cached = prior.result()
+            if isinstance(cached, dict) and isinstance(cached.get("result"), dict):
+                old_result = cached["result"]
+        result = _run_check_one_isolated(check_type, name)
+    finally:
+        with _recheck_lock:
+            _recheck_inflight -= 1
+    if "error" in result:
+        return jsonify({"error": "The dataset could not be checked right now: " + str(result["error"])[:160]}), 502
+    cfg["augment_row"](result, d)
+    _persist_checked_rows(cfg, {name: d["org_slug"]}, [(name, d["metadata_modified"], result)])
+    _patch_check_blob(check_type, cfg, result, old_result)
+    return jsonify({"ok": True, "name": name, "conforms": bool(result.get("conforms")), "violation_count": result.get("violation_count", 0)})
 
 
 @app.route("/api/quality/<check_type>-check/export")
