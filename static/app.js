@@ -4581,7 +4581,8 @@ const GEODCAT_FILTER_PREDICATES = {
 // by the table render and by every summary card's count.
 function _geodcatFilteredDatasets(filters) {
   const source = _geodcatLastResult?.datasets || [];
-  let list = filters.size ? source.filter(d => [...filters].every(key => GEODCAT_FILTER_PREDICATES[key](d))) : source;
+  const pred = key => GEODCAT_FILTER_PREDICATES[key] || (key.startsWith('prop:') ? (d => (d.props || []).includes(key.slice(5))) : (() => true));
+  let list = filters.size ? source.filter(d => [...filters].every(key => pred(key)(d))) : source;
   const q = _ns(show('geodcatResultsSearchInput')?.value || '').trim();
   if (q) list = list.filter(d => _ns(d.title).includes(q) || _ns(d.org_title || '').includes(q));
   return list;
@@ -4595,19 +4596,21 @@ function _geodcatCardCount(key) {
   return _geodcatFilteredDatasets(filters).length;
 }
 
+// Checks panel (same as DCAT-AP's): status filters and the failing properties. GeoDCAT-AP's stored result has no property totals, so they are
+// counted here from the rows' own `props` (present once the check has run since that field was added).
 function _renderGeoDcatSummaryCards() {
-  const s = _geodcatLastResult.summary;
-  _geodcatSummaryCards = [
-    { key: null, value: s.checked, label: t('quality.hvd_checked'), bg: 'bg-secondary bg-opacity-10', text: 'text-secondary', icon: 'bi-list-ul' },
-    { key: 'non_conforming', value: _geodcatCardCount('non_conforming'), label: t('quality.hvd_non_conforming'), bg: 'bg-danger bg-opacity-10', text: 'text-danger', icon: 'bi-x-octagon' },
-    { key: 'data_service',   value: _geodcatCardCount('data_service'),   label: t('quality.type_service'),         bg: 'bg-info bg-opacity-10',   text: 'text-info',   icon: 'bi-plug' },
-  ];
-  const prepared = _geodcatSummaryCards.map(c => {
-    const clickable = c.key !== null;
-    return { ...c, active: clickable && _geodcatActiveFilters.has(c.key), onclick: clickable ? `toggleGeoDcatCardFilter('${c.key}')` : null };
-  });
-  const hasActive = _geodcatSummaryCards.some(c => c.key !== null && _geodcatActiveFilters.has(c.key));
-  _renderFilterCardsGrid('geodcatSummary', prepared, null, hasActive ? {} : null);
+  const el = document.getElementById('geodcatChecksPanel');
+  if (!el || !_geodcatLastResult) return;
+  const item = (key, label, n) => `<a href="#" class="d-flex justify-content-between align-items-center gap-2 text-decoration-none small py-1 px-2 rounded ${_geodcatActiveFilters.has(key) ? 'bg-primary bg-opacity-25' : ''}"
+      onclick="toggleGeoDcatCardFilter(${JSON.stringify(key).replace(/"/g, '&quot;')});return false;"><span class="${n ? '' : 'text-muted'}" title="${esc(label)}">${esc(label)}</span><span class="badge ${n ? 'bg-danger' : 'bg-success bg-opacity-50'}">${fmt(n)}</span></a>`;
+  const status = item('non_conforming', t('quality.hvd_non_conforming'), _geodcatCardCount('non_conforming')) + item('data_service', t('quality.type_service'), _geodcatCardCount('data_service'));
+  const counts = {};
+  (_geodcatLastResult.datasets || []).forEach(d => (d.props || []).forEach(p => { counts[p] = (counts[p] || 0) + 1; }));
+  const props = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 40)
+    .map(([iri]) => item('prop:' + iri, _propLabel(iri), _geodcatCardCount('prop:' + iri))).join('');
+  el.innerHTML = `<div class="col-lg-4"><div class="fw-semibold small text-uppercase text-muted mb-1">${esc(t('quality.dcat_panel_status'))}</div>${status}</div>
+    <div class="col-lg-8"><div class="fw-semibold small text-uppercase text-muted mb-1">${esc(t('quality.dcat_panel_props'))}</div>
+      ${props ? `<div class="row row-cols-md-2 g-0"><div class="col">${props}</div></div>` : `<div class="text-muted small">${esc(t('quality.dcat_panel_noprops'))}</div>`}</div>`;
 }
 
 function toggleGeoDcatCardFilter(key) {
@@ -4721,7 +4724,17 @@ async function _pollGeoDcatCheck(attempts = 0) {
   }
 }
 
+let _geodcatLimit = 200;
+function _geodcatPlaceSearch(toSlot) {
+  const w = document.getElementById('geodcatSearchWrap');
+  if (!w) return;
+  const slot = toSlot ? document.getElementById('geodcatEuSearchSlot') : null;
+  if (slot) slot.appendChild(w);
+  else { const home = document.getElementById('geodcatProgressWrap'); if (home && w.parentNode !== home.parentNode) home.parentNode.insertBefore(w, home); }
+}
+
 function _renderGeoDcatCheck(result) {
+  _geodcatPlaceSearch(false);
   _geodcatLastResult = result;
   _geodcatActiveFilters = new Set();
   show('geodcatResultsSearchInput').value = '';
@@ -4733,16 +4746,21 @@ function _renderGeoDcatCheck(result) {
   const partialNote = result.partial
     ? `<div class="alert alert-secondary small py-2 mb-3"><i class="bi bi-info-circle me-1"></i>${t('quality.hvd_partial_note').replace('{n}', fmt(s.checked)).replace('{total}', fmt(s.total))}</div>`
     : '';
+  const kpi = (n, label, cls) => `<div class="border rounded-3 px-3 py-2 bg-body"><div class="fs-4 fw-semibold ${cls}">${fmt(n)}</div><div class="small text-muted">${esc(label)}</div></div>`;
   const cardsHtml = `
-    <div class="p-2 rounded-3 mb-3 filter-summary-panel">
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <span></span>
-        <button type="button" class="btn btn-sm btn-link text-muted text-decoration-none py-0 px-1" onclick="clearGeoDcatCardFilters()">
-          <i class="bi bi-x-circle me-1"></i><span data-i18n="filters.clear">${t('filters.clear')}</span>
-        </button>
+    <div class="mb-3">
+      <div class="d-flex flex-wrap justify-content-end mb-2">
+        <button type="button" class="btn btn-sm btn-link text-muted text-decoration-none" onclick="clearGeoDcatCardFilters()"><i class="bi bi-x-circle me-1"></i>${esc(t('filters.clear'))}</button>
+      </div>
+      <div id="geodcatEuSearchSlot" class="mb-3"></div>
+      <div class="d-flex flex-wrap gap-3 mb-2">
+        ${kpi(s.checked, t('quality.hvd_checked'), '')}
+        ${kpi(s.conforms ?? 0, t('quality.dcat_kpi_ok'), 'text-success')}
+        ${kpi((s.checked || 0) - (s.conforms || 0), t('quality.hvd_non_conforming'), 'text-danger')}
       </div>
       ${_byTypeLineHtml(s)}
-      <div id="geodcatSummary" class="row g-2"></div>
+      <details class="mb-2"><summary class="small fw-semibold" style="cursor:pointer"><i class="bi bi-list-check me-1"></i>${esc(t('quality.dcat_checks_panel'))}</summary>
+        <div id="geodcatChecksPanel" class="row g-3 mt-1"></div></details>
     </div>`;
 
   const _failedList = (result.failed || []).map(f => `${esc(f.name || '?')} (${esc(f.error || '')})`).join('<br>');
@@ -4756,11 +4774,14 @@ function _renderGeoDcatCheck(result) {
     show('geodcatCheckResults').innerHTML = partialNote + cardsHtml + cacheNote + failedNote +
       `<p class="text-success small mb-0"><i class="bi bi-check-circle me-1"></i>${t('quality.geodcat_all_clean')}</p>`;
     _renderGeoDcatSummaryCards();
+    _geodcatPlaceSearch(true);
     return;
   }
 
   _geodcatExpandedOrgs = new Set();
+  _geodcatLimit = 200;
   show('geodcatCheckResults').innerHTML = partialNote + cardsHtml + cacheNote + failedNote + `<div id="geodcatTableWrap"></div>`;
+  _geodcatPlaceSearch(true);
   _renderGeoDcatSummaryCards();
   _renderGeoDcatTable();
 }
@@ -4773,12 +4794,10 @@ function _geodcatCompare(a, b, col) {
 }
 
 function _updateGeoDcatViewControls() {
-  const hasData = !!(_geodcatLastResult?.datasets || []).length;
-  show('geodcatViewToggle').classList.toggle('d-none', !hasData);
-  show('geodcatViewFlatBtn').className    = 'btn btn-sm ' + (_geodcatViewMode === 'flat'    ? 'btn-primary' : 'btn-outline-primary');
-  show('geodcatViewGroupedBtn').className = 'btn btn-sm ' + (_geodcatViewMode === 'grouped' ? 'btn-primary' : 'btn-outline-primary');
-  show('geodcatExpandAllBtn').classList.toggle('d-none', !hasData || _geodcatViewMode !== 'grouped');
-  show('geodcatCollapseAllBtn').classList.toggle('d-none', !hasData || _geodcatViewMode !== 'grouped');
+  // one flat compact list: no All / By organization switch, no expand-all
+  show('geodcatViewToggle').classList.add('d-none');
+  show('geodcatExpandAllBtn').classList.add('d-none');
+  show('geodcatCollapseAllBtn').classList.add('d-none');
 }
 
 function setGeoDcatView(mode) {
@@ -4856,70 +4875,71 @@ function _geodcatTableHead(showOrg) {
       </tr></thead>`;
 }
 
+function sortGeoDcatCompact(col) {
+  if (_geodcatSortCol === col) _geodcatSortDir = _geodcatSortDir === 'asc' ? 'desc' : 'asc';
+  else { _geodcatSortCol = col; _geodcatSortDir = (col === 'title' || col === 'org') ? 'asc' : 'desc'; }
+  _renderGeoDcatTable();
+}
+function showMoreGeoDcat() { _geodcatLimit += 300; _renderGeoDcatTable(); }
+
+async function toggleGeoDcatRow(tr, name) {
+  const det = tr.nextElementSibling;
+  det.classList.toggle('d-none');
+  const ic = tr.querySelector('.bi');
+  ic.classList.toggle('bi-chevron-down'); ic.classList.toggle('bi-chevron-up');
+  const slot = det.querySelector('[data-geodcat-details]');
+  if (!slot || det.classList.contains('d-none') || slot.dataset.loaded) return;
+  slot.dataset.loaded = '1';
+  try {
+    const r = await fetch(API_BASE + 'api/quality/geodcat-check/details?name=' + encodeURIComponent(name));
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || r.status);
+    slot.innerHTML = _qualityViolationList(data.details);
+  } catch (e) { slot.dataset.loaded = ''; slot.textContent = t('traffic.failed'); }
+}
+
 function _renderGeoDcatTable() {
   const wrap = show('geodcatTableWrap');
   if (!wrap) return;
   if (!(_geodcatLastResult?.datasets || []).length) { wrap.innerHTML = ''; return; }
+  _renderGeoDcatSummaryCards();
 
   const datasets = _geodcatFilteredDatasets(_geodcatActiveFilters);
   if (!datasets.length) {
     wrap.innerHTML = `<p class="text-muted small mb-0 mt-2">${esc(t('quality.hvd_filter_no_match'))}</p>`;
     return;
   }
-
   const dir = _geodcatSortDir === 'asc' ? 1 : -1;
-
-  if (_geodcatViewMode === 'flat') {
-    const sorted = [...datasets].sort((a, b) => dir * _geodcatCompare(a, b, _geodcatSortCol));
-    wrap.innerHTML = `
-    <table class="table table-hover align-middle mb-0" style="table-layout:fixed">
-      ${_geodcatTableHead(true)}
-      <tbody>${sorted.map(d => _geodcatRowHtml(d, { showOrg: true })).join('')}</tbody>
-    </table>`;
-    return;
-  }
-
-  const groups = new Map();
-  for (const d of datasets) {
-    const key = d.org_title || t('quality.hvd_unknown_org');
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(d);
-  }
-
-  for (const list of groups.values()) {
-    list.sort((a, b) => dir * _geodcatCompare(a, b, _geodcatSortCol));
-  }
-
-  _geodcatGroupsCache = [...groups.entries()].sort(
-    ([an, al], [bn, bl]) => bl.length - al.length || an.localeCompare(bn)
-  );
-
-  // See toggleHvdOrg/_renderHvdTable's comments -- same capture-and-clear
-  // reveal key so only the group just toggled fades in.
-  const revealKey = _geodcatRevealKey;
-  _geodcatRevealKey = null;
-  const bodyRows = _geodcatGroupsCache.map(([orgTitle, list], idx) => {
-    const isExpanded = _geodcatExpandedOrgs.has(orgTitle);
-    const reveal = orgTitle === revealKey;
-    const groupRow = `
-      <tr class="comm-group-row" style="cursor:pointer" onclick="toggleGeoDcatOrg(${idx})">
-        <td colspan="2">
-          <div class="d-flex align-items-center gap-2">
-            <i class="bi bi-chevron-${isExpanded ? 'down' : 'right'} text-muted small"></i>
-            <span class="fw-semibold">${esc(orgTitle)}</span>
-            <span class="badge bg-secondary rounded-pill" style="font-size:.7rem">${list.length}</span>
-          </div>
-        </td>
-      </tr>`;
-    const datasetRows = isExpanded ? list.map(d => _geodcatRowHtml(d, { indent: true, reveal })).join('') : '';
-    return groupRow + datasetRows;
-  }).join('');
-
+  const cmp = _geodcatSortCol === 'org' ? (a, b) => (a.org_title || '').localeCompare(b.org_title || '') : (a, b) => _geodcatCompare(a, b, _geodcatSortCol);
+  const sorted = [...datasets].sort((a, b) => dir * cmp(a, b));
+  const shown = sorted.slice(0, _geodcatLimit);
+  const arrow = c => _geodcatSortCol === c ? (_geodcatSortDir === 'asc' ? ' ↑' : ' ↓') : '';
+  const all = _geodcatLastResult.datasets;
+  const nBad = all.filter(d => !d.conforms).length;
+  const rows = shown.map(d => `
+      <tr style="cursor:pointer" onclick="toggleGeoDcatRow(this, '${esc(d.name)}')">
+        <td><a href="#" onclick="event.stopPropagation();openDatasetPanel('${esc(d.name)}');return false;" class="text-decoration-none">${esc(d.title)}</a>
+          ${d.pkg_type === 'data-service' ? `<span class="badge bg-info bg-opacity-25 text-info-emphasis ms-1">${esc(t('quality.type_service'))}</span>` : ''}</td>
+        <td class="small text-muted text-truncate" style="max-width:200px" title="${esc(d.org_title || '')}">${esc(d.org_title || t('quality.hvd_unknown_org'))}</td>
+        <td class="text-center">${d.conforms ? '<span class="text-success opacity-75">✓</span>' : `<span class="badge bg-danger bg-opacity-75">✗ ${d.violation_count}</span>`}</td>
+        <td class="text-muted" style="width:28px"><i class="bi bi-chevron-down"></i></td>
+      </tr>
+      <tr class="d-none"><td colspan="4" class="bg-body-tertiary">${Array.isArray(d.details)
+        ? _qualityViolationList(d.details)
+        : d.has_details ? '<div class="small text-muted" data-geodcat-details>…</div>' : `<div class="small text-success" data-geodcat-details>✓ ${esc(t('hvd_ui.all_fine'))}</div>`}</td></tr>`).join('');
+  const more = sorted.length > shown.length
+    ? `<div class="text-center mt-2"><button class="btn btn-sm btn-outline-secondary" onclick="showMoreGeoDcat()">${esc(t('hvd_ui.show_more').replace('{n}', fmt(sorted.length - shown.length)))}</button></div>` : '';
   wrap.innerHTML = `
-    <table class="table table-hover align-middle mb-0" style="table-layout:fixed">
-      ${_geodcatTableHead(false)}
-      <tbody>${bodyRows}</tbody>
-    </table>`;
+    <div class="small text-muted mb-1">${esc(t('hvd_ui.showing').replace('{n}', fmt(shown.length)).replace('{total}', fmt(sorted.length)))}</div>
+    <table class="table table-sm table-hover align-middle mb-0">
+      <thead class="bg-body"><tr>
+        <th style="cursor:pointer" onclick="sortGeoDcatCompact('title')">${esc(t('quality.col_dataset'))}${arrow('title')}</th>
+        <th style="width:200px;cursor:pointer" onclick="sortGeoDcatCompact('org')">${esc(t('quality.col_org'))}${arrow('org')}</th>
+        <th class="text-center small" style="width:120px;cursor:pointer" onclick="sortGeoDcatCompact('violation_count')">${esc(t('quality.hvd_col_violations'))}${arrow('violation_count')}
+          <div class="${nBad ? 'text-danger' : 'text-success'} fw-semibold" style="font-size:.72rem">${fmt(nBad)} / ${fmt(all.length)}</div></th>
+        <th></th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>${more}`;
 }
 
 async function _loadGeoDcatTab() {

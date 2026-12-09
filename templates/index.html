@@ -1153,7 +1153,7 @@
               </div>
             </div>
             <p class="text-muted small" data-i18n="quality.geodcat_desc">Validates every geospatial-tagged dataset's real DCAT-AP RDF metadata against the EU's official GeoDCAT-AP geospatial extension SHACL shapes (SEMICeu GeoDCAT-AP 3.1.0) &mdash; covers the ~12,500 datasets the portal itself classifies as geospatial (GIS layers, WMS/WFS services, etc).</p>
-            <div class="mb-3 search-clear-wrap" style="width:340px;max-width:100%">
+            <div id="geodcatSearchWrap" class="mb-3 search-clear-wrap" style="width:340px;max-width:100%">
               <input type="text" id="geodcatResultsSearchInput" class="form-control form-control-sm w-100"
                      placeholder="Search results by title…" data-i18n-ph="quality.hvd_results_search_placeholder"
                      autocomplete="off" oninput="debouncedRenderGeoDcatTable()">
