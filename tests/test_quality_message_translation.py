@@ -29,3 +29,14 @@ def test_every_fixed_sentence_in_the_dictionary_is_still_produced_by_the_server(
         probe = probe.replace(" — ", " \u2014 ")
         head = probe[:45]
         assert head in flat or head.replace("{which}", "") in flat or en.startswith("There is no English"), f"stale entry: {en}"
+
+
+def test_every_finding_an_organization_can_fix_has_a_how_to_fix_line_in_both_languages():
+    """The matrix columns of the HVD tab (the EU tool's 16 issue checks) minus the ones the portal must fix (HVD_PORTAL_EU), plus our spec columns."""
+    import hvd_eu_tool
+    portal = set(re.findall(r"'([a-z_]+)'", re.search(r"const HVD_PORTAL_EU = new Set\(\[(.*?)\]\)", JS, re.S).group(1)))
+    matrix_ids = re.findall(r"'((?:dataset|dist|api)_[a-z_]+)'", re.search(r"const HVD_MATRIX = \[(.*?)\n\];", JS, re.S).group(1))
+    assert len(matrix_ids) == 16 and {f[0] for f in hvd_eu_tool.FINDINGS} >= set(matrix_ids)
+    needed = [i for i in matrix_ids if i not in portal] + ["no_api_access", "license_issue", "publisher_mismatch"]
+    for key in needed:
+        assert JS.count(f"'how.{key}':") == 2, f"how-to-fix line missing (en + el) for {key}"

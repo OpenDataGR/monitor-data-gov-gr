@@ -235,6 +235,34 @@ const TRANSLATIONS = {
     'recheck.done': 'Dataset re-checked', 'recheck.now_ok': 'No findings any more.', 'recheck.still': 'Still {n} finding(s).', 'recheck.failed': 'Could not re-check',
     'fix.portal': 'portal', 'fix.portal_hint': 'Caused by how the portal exports the data (reported to the portal team). You cannot change it in the dataset form.',
     'fix.kpi': 'You can fix', 'fix.note': 'Findings tagged "portal" (grey) come from how the portal exports the data, not from what you entered, and are being fixed centrally. "You can fix" counts datasets with at least one finding you can change in the dataset form.',
+    'how.dataset_no_en_title': "Add an English title to the dataset, besides the Greek one.",
+    'how.dataset_no_en_description': "Add an English description to the dataset, besides the Greek one.",
+    'how.dataset_no_hvd_category': "Set the High-Value Dataset category of the dataset in its edit page.",
+    'how.dataset_no_hvd_distribution': "Add at least one downloadable file (a resource with a download link) to the dataset.",
+    'how.dataset_no_hvd_api': "Link a data service (API) to the dataset, or publish its API as a data service and connect the two.",
+    'how.dist_no_access_url': "Give every resource a URL: the link to the file or to the API.",
+    'how.dist_bulk_no_download_url': "For downloadable files, give the resource a direct download link, not only a web page.",
+    'how.dist_no_licence': "Set a licence on the dataset; an open one such as CC BY 4.0 is what HVD expects.",
+    'how.dist_bulk_not_open_licence': "Use an open licence the EU recognises (CC BY 4.0 or CC0) for the downloadable data.",
+    'how.api_no_contact_point': "Add a contact point (an email or a web page) to the data service.",
+    'how.api_no_en_title': "Add an English title to the data service, besides the Greek one.",
+    'how.api_no_licence': "Set a licence on the data service.",
+    'how.api_not_open_licence': "Use an open licence the EU recognises (CC BY 4.0 or CC0) for the data service.",
+    'how.no_api_access': "Link a data service (API) to the dataset; HVD requires access through an API.",
+    'how.license_issue': "Set an open licence (CC BY 4.0 or CC0) on the dataset.",
+    'how.publisher_mismatch': "The publisher shown in the metadata must be the organization that owns the dataset; check the publisher name.",
+    'how.prop_title': "Add a title to the dataset.",
+    'how.prop_description': "Add a description to the dataset.",
+    'how.prop_publisher': "Set the publisher: the organization responsible for the dataset.",
+    'how.prop_contactPoint': "Add a contact point (an email address) to the dataset.",
+    'how.prop_license': "Set a licence on the dataset.",
+    'how.prop_accrualPeriodicity': "State how often the dataset is updated.",
+    'how.prop_spatial': "Add the geographic area the dataset covers.",
+    'how.prop_theme': "Choose at least one theme (category) for the dataset.",
+    'how.prop_distribution': "Add at least one resource (a file or an API) to the dataset.",
+    'how.prop_accessURL': "Give every resource a URL.",
+    'how.prop_accessRights': "State the access rights of the dataset (for example public).",
+    'how.title': 'How to fix',
     'quality.cat_vocabulary': 'vocabulary',
     'quality.cat_type': 'type',
     'quality.cat_blank_node': 'blank node',
@@ -960,6 +988,34 @@ const TRANSLATIONS = {
     'recheck.done': 'Το σύνολο ελέγχθηκε ξανά', 'recheck.now_ok': 'Δεν υπάρχουν πλέον ευρήματα.', 'recheck.still': 'Παραμένουν {n} ευρήματα.', 'recheck.failed': 'Ο νέος έλεγχος δεν ήταν δυνατός',
     'fix.portal': 'πύλη', 'fix.portal_hint': 'Οφείλεται στον τρόπο που η πύλη εξάγει τα δεδομένα (έχει αναφερθεί στην ομάδα της πύλης). Δεν αλλάζει από τη φόρμα του συνόλου δεδομένων.',
     'fix.kpi': 'Διορθώνονται από εσάς', 'fix.note': 'Τα ευρήματα με την ένδειξη «πύλη» (γκρι) οφείλονται στον τρόπο που η πύλη εξάγει τα δεδομένα και όχι σε όσα καταχωρίσατε, και διορθώνονται κεντρικά. Το «Διορθώνονται από εσάς» μετρά τα σύνολα με τουλάχιστον ένα εύρημα που αλλάζει από τη φόρμα του συνόλου δεδομένων.',
+    'how.dataset_no_en_title': "Προσθέστε αγγλικό τίτλο στο σύνολο δεδομένων, εκτός από τον ελληνικό.",
+    'how.dataset_no_en_description': "Προσθέστε αγγλική περιγραφή στο σύνολο δεδομένων, εκτός από την ελληνική.",
+    'how.dataset_no_hvd_category': "Ορίστε την κατηγορία Υψηλής Αξίας (HVD) του συνόλου στη σελίδα επεξεργασίας του.",
+    'how.dataset_no_hvd_distribution': "Προσθέστε τουλάχιστον ένα αρχείο προς λήψη (πόρο με σύνδεσμο λήψης) στο σύνολο.",
+    'how.dataset_no_hvd_api': "Συνδέστε μια υπηρεσία δεδομένων (API) με το σύνολο ή δημοσιεύστε το API ως υπηρεσία δεδομένων και συνδέστε τα.",
+    'how.dist_no_access_url': "Δώστε σε κάθε πόρο URL: τον σύνδεσμο προς το αρχείο ή το API.",
+    'how.dist_bulk_no_download_url': "Για τα αρχεία προς λήψη, δώστε στον πόρο άμεσο σύνδεσμο λήψης και όχι μόνο μια ιστοσελίδα.",
+    'how.dist_no_licence': "Ορίστε άδεια χρήσης στο σύνολο· μια ανοιχτή, όπως η CC BY 4.0, είναι αυτό που αναμένει το HVD.",
+    'how.dist_bulk_not_open_licence': "Χρησιμοποιήστε ανοιχτή άδεια που αναγνωρίζει η ΕΕ (CC BY 4.0 ή CC0) για τα δεδομένα προς λήψη.",
+    'how.api_no_contact_point': "Προσθέστε σημείο επικοινωνίας (email ή ιστοσελίδα) στην υπηρεσία δεδομένων.",
+    'how.api_no_en_title': "Προσθέστε αγγλικό τίτλο στην υπηρεσία δεδομένων, εκτός από τον ελληνικό.",
+    'how.api_no_licence': "Ορίστε άδεια χρήσης στην υπηρεσία δεδομένων.",
+    'how.api_not_open_licence': "Χρησιμοποιήστε ανοιχτή άδεια που αναγνωρίζει η ΕΕ (CC BY 4.0 ή CC0) για την υπηρεσία δεδομένων.",
+    'how.no_api_access': "Συνδέστε μια υπηρεσία δεδομένων (API) με το σύνολο· το HVD απαιτεί πρόσβαση μέσω API.",
+    'how.license_issue': "Ορίστε ανοιχτή άδεια (CC BY 4.0 ή CC0) στο σύνολο.",
+    'how.publisher_mismatch': "Ο εκδότης στα μεταδεδομένα πρέπει να είναι ο οργανισμός στον οποίο ανήκει το σύνολο· ελέγξτε το όνομα του εκδότη.",
+    'how.prop_title': "Προσθέστε τίτλο στο σύνολο δεδομένων.",
+    'how.prop_description': "Προσθέστε περιγραφή στο σύνολο δεδομένων.",
+    'how.prop_publisher': "Ορίστε τον εκδότη: τον οργανισμό που είναι υπεύθυνος για το σύνολο.",
+    'how.prop_contactPoint': "Προσθέστε σημείο επικοινωνίας (διεύθυνση email) στο σύνολο.",
+    'how.prop_license': "Ορίστε άδεια χρήσης στο σύνολο.",
+    'how.prop_accrualPeriodicity': "Δηλώστε πόσο συχνά ενημερώνεται το σύνολο.",
+    'how.prop_spatial': "Προσθέστε τη γεωγραφική περιοχή που καλύπτει το σύνολο.",
+    'how.prop_theme': "Επιλέξτε τουλάχιστον ένα θέμα (κατηγορία) για το σύνολο.",
+    'how.prop_distribution': "Προσθέστε τουλάχιστον έναν πόρο (αρχείο ή API) στο σύνολο.",
+    'how.prop_accessURL': "Δώστε σε κάθε πόρο URL.",
+    'how.prop_accessRights': "Δηλώστε τα δικαιώματα πρόσβασης του συνόλου (π.χ. δημόσιο).",
+    'how.title': 'Πώς να το διορθώσετε',
     'quality.cat_vocabulary': 'λεξιλόγιο',
     'quality.cat_type': 'τύπος',
     'quality.cat_blank_node': 'κενός κόμβος',
@@ -3356,7 +3412,7 @@ function _renderHvdMatrix(wrap, datasets) {
     const fails = _hvdGroupFails(d, g);
     const list = fails.length
       ? fails.map(([id, n, kind]) => { const portal = kind === 'eu' ? HVD_PORTAL_EU.has(id) : id === 'legal_citation_issue';
-          return `<li class="${portal ? 'text-muted' : 'text-danger'}" title="${esc(kind === 'spec' ? '' : t('hvd_eu.' + id))}">${esc(label(kind, id))}${n > 1 && !(kind === 'spec' && id === 'non_conforming') ? ` ×${n}` : ''}${portal ? _portalTagHtml() : ''}</li>`; }).join('')
+          return `<li class="${portal ? 'text-muted' : 'text-danger'}" title="${esc(kind === 'spec' ? '' : t('hvd_eu.' + id))}">${esc(label(kind, id))}${n > 1 && !(kind === 'spec' && id === 'non_conforming') ? ` ×${n}` : ''}${portal ? _portalTagHtml() : ''}${portal ? '' : _howLineHtml(id)}</li>`; }).join('')
       : `<li class="text-success list-unstyled ps-0">✓ ${esc(t('hvd_ui.all_fine'))}</li>`;
     return `<div class="col-lg-3 col-md-6"><div class="fw-semibold text-uppercase text-muted mb-1" style="font-size:.72rem">${esc(t(g === 'spec' ? 'hvd_ui.scope_spec' : 'hvd_eu.scope_' + g))}</div><ul class="small mb-0 ps-3">${list}</ul></div>`;
   };
@@ -4061,6 +4117,12 @@ const _isPortalProp = iri => PORTAL_PROP_LOCAL.has(String(iri || '').split(/[#/]
 function _portalTagHtml() {
   return ` <span class="badge bg-secondary-subtle text-secondary-emphasis" style="font-size:.65rem" title="${esc(t('fix.portal_hint'))}">${esc(t('fix.portal'))}</span>`;
 }
+// The one-line "how to fix" for a finding, when we have one (otherwise nothing: better no line than a wrong one).
+const _howText = key => { const v = t('how.' + key); return v === 'how.' + key ? '' : v; };
+function _howLineHtml(key) {
+  const txt = _howText(key);
+  return txt ? `<div class="text-body-secondary" style="font-size:.78rem"><i class="bi bi-arrow-return-right me-1"></i>${esc(txt)}</div>` : '';
+}
 function _fixNoteHtml() {
   return `<p class="text-muted small mb-2"><i class="bi bi-info-circle me-1"></i>${esc(t('fix.note'))}</p>`;
 }
@@ -4423,7 +4485,7 @@ function qMsg(m) {
 }
 
 function _qualityViolationList(details) {
-  return `<ul class="small mb-0 mt-1">${(details || []).map(v => `<li class="${_isPortalProp(v.path) ? 'text-muted' : v.severity === 'violation' ? 'text-danger' : 'text-warning'}" title="${esc(v.raw_message || '')}">${esc(qMsg(v.message))}${v.count > 1 ? ` <span class="text-muted">(×${v.count})</span>` : ''}${_qualityCategoryTag(v)}${_isPortalProp(v.path) ? _portalTagHtml() : ''}</li>`).join('')}</ul>`;
+  return `<ul class="small mb-0 mt-1">${(details || []).map(v => `<li class="${_isPortalProp(v.path) ? 'text-muted' : v.severity === 'violation' ? 'text-danger' : 'text-warning'}" title="${esc(v.raw_message || '')}">${esc(qMsg(v.message))}${v.count > 1 ? ` <span class="text-muted">(×${v.count})</span>` : ''}${_qualityCategoryTag(v)}${_isPortalProp(v.path) ? _portalTagHtml() : _howLineHtml('prop_' + String(v.path || '').split(/[#/]/).pop())}</li>`).join('')}</ul>`;
 }
 
 // Findings that do not count toward DCAT-AP compliance (the EU scores the structural rules only) carry their kind.
