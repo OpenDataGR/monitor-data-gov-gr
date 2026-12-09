@@ -156,7 +156,9 @@ def test_quality_results_and_export_are_narrowed_to_own_orgs(app, ckan):
         return HvdDatasetCheckCache(name=name, org_slug=slug, metadata_modified="m", result_json=json.dumps(
             {"_cache_version": appmod._HVD_CHECK_VERSION, "result": {"name": name, "conforms": conforms}}))
     db.session.add_all([row("a", MINE, True), row("b", MINE, False), row("c", OTHER, False)])
-    blob = {"summary": {"total": 3, "checked": 3, "conforms": 1}, "finished_at": "x", "partial": False, "datasets": [
+    blob = {"summary": {"total": 3, "checked": 3, "conforms": 1}, "finished_at": "x", "partial": False,
+            "failed": [{"name": "someone-elses-dataset", "error": "timeout"}], "violation_properties": {"http://purl.org/dc/terms/format": {"violations": 9, "datasets": 9}},
+            "datasets_with_violations": 9, "datasets": [
         {"name": "a", "org_slug": MINE, "title": "A", "org_title": "Mine", "conforms": True, "flagged": False,
          "legal_citation_issue": False, "no_api_access": False, "license_status": "open", "publisher_mismatch": False},
         {"name": "b", "org_slug": MINE, "title": "B", "org_title": "Mine", "conforms": False, "flagged": True,
@@ -173,6 +175,8 @@ def test_quality_results_and_export_are_narrowed_to_own_orgs(app, ckan):
     res = c.get("/api/quality/hvd-check").get_json()["result"]
     assert sorted(d["name"] for d in res["datasets"]) == ["a", "b"]
     assert res["summary"]["total"] == 2 and res["summary"]["checked"] == 2 and res["summary"]["conforms"] == 1
+    # portal-wide extras (other organizations' failed-to-fetch names, catalogue-wide property totals) never reach a scoped user
+    assert not any(k in res for k in ("failed", "violation_properties", "datasets_with_violations"))
     assert res["summary"]["legal_citation_issue"] == 1  # counted from own datasets only, not the portal's
 
     export = c.get("/api/quality/hvd-check/export?filters=compliant")

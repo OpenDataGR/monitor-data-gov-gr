@@ -3671,7 +3671,6 @@ function _renderHvdCheck(result) {
   show('hvdLastRunAt').textContent = result.finished_at
     ? t('quality.hvd_last_run') + ' ' + relativeDate(result.finished_at) : '';
   show('hvdExportBtn').classList.toggle('d-none', !(result.datasets || []).length);
-  _updateHvdViewControls();
   const partialNote = result.partial
     ? `<div class="alert alert-secondary small py-2 mb-3"><i class="bi bi-info-circle me-1"></i>${t('quality.hvd_partial_note').replace('{n}', fmt(s.checked)).replace('{total}', fmt(s.total))}</div>`
     : '';
@@ -3756,21 +3755,7 @@ function _hvdCompare(a, b, col) {
   }
 }
 
-function _updateHvdViewControls() {
-  const hasData = !!(_hvdLastResult?.datasets || []).length;
-  const spec = _hvdUi === 'spec';
-  show('hvdViewToggle').classList.toggle('d-none', !hasData || !spec);
-  show('hvdViewFlatBtn').className    = 'btn btn-sm ' + (_hvdViewMode === 'flat'    ? 'btn-primary' : 'btn-outline-primary');
-  show('hvdViewGroupedBtn').className = 'btn btn-sm ' + (_hvdViewMode === 'grouped' ? 'btn-primary' : 'btn-outline-primary');
-  show('hvdExpandAllBtn').classList.toggle('d-none', !hasData || !spec || _hvdViewMode !== 'grouped');
-  show('hvdCollapseAllBtn').classList.toggle('d-none', !hasData || !spec || _hvdViewMode !== 'grouped');
-}
 
-function setHvdView(mode) {
-  _hvdViewMode = mode;
-  _updateHvdViewControls();
-  _renderHvdTable();
-}
 
 function sortHvdTable(col) {
   if (_hvdSortCol === col) {
@@ -3803,15 +3788,9 @@ function toggleHvdOrg(idx) {
   _animateHeightSwap(show('hvdTableWrap'), _renderHvdTable);
 }
 
-function expandAllHvd() {
-  _hvdGroupsCache.forEach(([orgTitle]) => _hvdExpandedOrgs.add(orgTitle));
-  _renderHvdTable();
-}
 
-function collapseAllHvd() {
-  _hvdExpandedOrgs.clear();
-  _renderHvdTable();
-}
+
+
 
 // A dataset is TWO table rows: its summary row, and -- when it has findings -- a full-width row under it with the findings list. They used to
 // sit in an 8%-wide last column, where the (longer, DCAT-AP HVD 3.0.1) messages wrapped to one word per line and made a row screens tall.
@@ -4094,8 +4073,12 @@ function _renderDcatSummaryCards() {
       onclick="toggleDcatCardFilter(${JSON.stringify(key).replace(/"/g, '&quot;')});return false;"><span class="${n ? '' : 'text-muted'}" title="${esc(label)}">${esc(label)}</span><span class="badge ${n ? 'bg-danger' : 'bg-success bg-opacity-50'}">${fmt(n)}</span></a>`;
   const status = ['non_conforming', 'structural_issue', 'vocabulary_issue', 'data_service'].map(k =>
     item(k, t({ non_conforming: 'quality.hvd_non_conforming', structural_issue: 'quality.dcat_structural_issue', vocabulary_issue: 'quality.dcat_vocabulary_issue', data_service: 'quality.type_service' }[k]), _dcatCardCount(k))).join('');
-  const vp = _dcatLastResult.violation_properties || {};
   const hasIdx = (_dcatLastResult.datasets || []).some(d => d.props);
+  let vp = _dcatLastResult.violation_properties;
+  if (!vp) {   // an org-scoped user gets no catalogue-wide totals: count their own rows
+    vp = {};
+    (_dcatLastResult.datasets || []).forEach(d => (d.props || []).forEach(p => { (vp[p] = vp[p] || { datasets: 0 }).datasets++; }));
+  }
   const props = Object.entries(vp).sort((a, b) => b[1].datasets - a[1].datasets).slice(0, 40)
     .map(([iri, v]) => item('prop:' + iri, _propLabel(iri), hasIdx ? _dcatCardCount('prop:' + iri) : v.datasets)).join('');
   el.innerHTML = `<div class="col-lg-4"><div class="fw-semibold small text-uppercase text-muted mb-1">${esc(t('quality.dcat_panel_status'))}</div>${status}</div>
@@ -4239,7 +4222,6 @@ function _renderDcatCheck(result) {
   show('dcatLastRunAt').textContent = result.finished_at
     ? t('quality.hvd_last_run') + ' ' + relativeDate(result.finished_at) : '';
   show('dcatExportBtn').classList.toggle('d-none', !(result.datasets || []).length);
-  _updateDcatViewControls();
   const partialNote = result.partial
     ? `<div class="alert alert-secondary small py-2 mb-3"><i class="bi bi-info-circle me-1"></i>${t('quality.hvd_partial_note').replace('{n}', fmt(s.checked)).replace('{total}', fmt(s.total))}</div>`
     : '';
@@ -4289,58 +4271,17 @@ function _dcatCompare(a, b, col) {
   }
 }
 
-function _updateDcatViewControls() {
-  const hasData = !!(_dcatLastResult?.datasets || []).length;
-  // the compact list has one flat view: no All / By organization switch, no expand-all
-  show('dcatViewToggle').classList.add('d-none');
-  show('dcatExpandAllBtn').classList.add('d-none');
-  show('dcatCollapseAllBtn').classList.add('d-none');
-}
 
-function setDcatView(mode) {
-  _dcatViewMode = mode;
-  _updateDcatViewControls();
-  _renderDcatTable();
-}
 
-function sortDcatTable(col) {
-  if (_dcatSortCol === col) {
-    _dcatSortDir = _dcatSortDir === 'asc' ? 'desc' : 'asc';
-  } else {
-    _dcatSortCol = col;
-    _dcatSortDir = col === 'title' ? 'asc' : 'desc';
-  }
-  _renderDcatTable();
-}
 
-function dcatSortArrow(col) {
-  if (_dcatSortCol !== col) return '<span style="opacity:.25;font-size:.8em"> ↕</span>';
-  return _dcatSortDir === 'asc' ? ' ↑' : ' ↓';
-}
 
-function toggleDcatOrg(idx) {
-  const entry = _dcatGroupsCache[idx];
-  if (!entry) return;
-  const [orgTitle] = entry;
-  if (_dcatExpandedOrgs.has(orgTitle)) {
-    _dcatExpandedOrgs.delete(orgTitle);
-  } else {
-    _dcatExpandedOrgs.add(orgTitle);
-    _dcatRevealKey = orgTitle;  // only fade in on expand, not collapse
-  }
-  // See toggleHvdOrg's comment -- no fetch involved, just the height smoothing.
-  _animateHeightSwap(show('dcatTableWrap'), _renderDcatTable);
-}
 
-function expandAllDcat() {
-  _dcatGroupsCache.forEach(([orgTitle]) => _dcatExpandedOrgs.add(orgTitle));
-  _renderDcatTable();
-}
 
-function collapseAllDcat() {
-  _dcatExpandedOrgs.clear();
-  _renderDcatTable();
-}
+
+
+
+
+
 
 // A DCAT-AP / GeoDCAT-AP row's violation list. The stored result no longer carries `details` (it was 141 MB for
 // DCAT-AP): the list is fetched from the per-dataset cache the first time the row is expanded. A row that does
@@ -4460,39 +4401,11 @@ function _qualityFindingsRow(d, kind, cols, indent, rowAttrs) {
   return cell ? `<tr${rowAttrs}><td colspan="${cols}" class="${indent ? 'ps-4 ' : ''}pt-0 pb-2">${cell}</td></tr>` : '';
 }
 
-function _dcatRowHtml(d, { indent = false, hidden = false, showOrg = false, reveal = false } = {}) {
-  const rowAttrs = `${hidden ? ' style="display:none"' : ''}${reveal ? ' class="just-revealed"' : ''}`;
-  const findings = _qualityFindingsRow(d, 'dcat', showOrg ? 5 : 4, indent, rowAttrs);
-  const nb = findings ? ' border-bottom-0' : '';
-  return `
-      <tr${rowAttrs}>
-        <td class="${indent ? 'ps-4' : ''}${nb}"><a href="#" onclick="openDatasetPanel('${esc(d.name)}');return false;" class="text-decoration-none">${esc(d.title)}</a></td>
-        ${showOrg ? `<td class="text-muted small${nb}">${esc(d.org_title || t('quality.hvd_unknown_org'))}</td>` : ''}
-        <td class="${nb}">${d.conforms ? '' : `<span class="badge bg-danger" title="${esc(t('quality.hvd_non_conforming'))}">${d.violation_count}</span>`}</td>
-        <td class="${nb}">${d.structural_issue ? `<i class="bi bi-file-earmark-text text-warning" title="${esc(t('quality.dcat_structural_issue'))}"></i>` : ''}</td>
-        <td class="${nb}">${d.vocabulary_issue ? `<i class="bi bi-tags text-warning" title="${esc(t('quality.dcat_vocabulary_issue'))}"></i>` : ''}</td>
-      </tr>${findings}`;
-}
 
-// See _hvdColgroup's comment -- same reasoning, matched to _dcatRowHtml's
-// own td order.
-function _dcatColgroup(showOrg) {
-  return showOrg
-    ? '<colgroup><col style="width:40%"><col style="width:24%"><col style="width:12%"><col style="width:12%"><col style="width:12%"></colgroup>'
-    : '<colgroup><col style="width:52%"><col style="width:16%"><col style="width:16%"><col style="width:16%"></colgroup>';
-}
 
-function _dcatTableHead(showOrg) {
-  return `
-      ${_dcatColgroup(showOrg)}
-      <thead><tr>
-        <th style="cursor:pointer" onclick="sortDcatTable('title')">${t('quality.col_dataset')}${dcatSortArrow('title')}</th>
-        ${showOrg ? `<th>${t('quality.col_org')}</th>` : ''}
-        <th style="cursor:pointer" onclick="sortDcatTable('violation_count')">${t('quality.hvd_col_violations')}${dcatSortArrow('violation_count')}</th>
-        <th style="cursor:pointer" onclick="sortDcatTable('structural_issue')">${t('quality.dcat_col_structural')}${dcatSortArrow('structural_issue')}</th>
-        <th style="cursor:pointer" onclick="sortDcatTable('vocabulary_issue')">${t('quality.dcat_col_vocabulary')}${dcatSortArrow('vocabulary_issue')}</th>
-      </tr></thead>`;
-}
+
+
+
 
 function sortDcatCompact(col) {
   if (_dcatSortCol === col) _dcatSortDir = _dcatSortDir === 'asc' ? 'desc' : 'asc';
@@ -4791,7 +4704,6 @@ function _renderGeoDcatCheck(result) {
   show('geodcatLastRunAt').textContent = result.finished_at
     ? t('quality.hvd_last_run') + ' ' + relativeDate(result.finished_at) : '';
   show('geodcatExportBtn').classList.toggle('d-none', !(result.datasets || []).length);
-  _updateGeoDcatViewControls();
   const partialNote = result.partial
     ? `<div class="alert alert-secondary small py-2 mb-3"><i class="bi bi-info-circle me-1"></i>${t('quality.hvd_partial_note').replace('{n}', fmt(s.checked)).replace('{total}', fmt(s.total))}</div>`
     : '';
@@ -4838,87 +4750,23 @@ function _geodcatCompare(a, b, col) {
   }
 }
 
-function _updateGeoDcatViewControls() {
-  // one flat compact list: no All / By organization switch, no expand-all
-  show('geodcatViewToggle').classList.add('d-none');
-  show('geodcatExpandAllBtn').classList.add('d-none');
-  show('geodcatCollapseAllBtn').classList.add('d-none');
-}
 
-function setGeoDcatView(mode) {
-  _geodcatViewMode = mode;
-  _updateGeoDcatViewControls();
-  _renderGeoDcatTable();
-}
 
-function sortGeoDcatTable(col) {
-  if (_geodcatSortCol === col) {
-    _geodcatSortDir = _geodcatSortDir === 'asc' ? 'desc' : 'asc';
-  } else {
-    _geodcatSortCol = col;
-    _geodcatSortDir = col === 'title' ? 'asc' : 'desc';
-  }
-  _renderGeoDcatTable();
-}
 
-function geodcatSortArrow(col) {
-  if (_geodcatSortCol !== col) return '<span style="opacity:.25;font-size:.8em"> ↕</span>';
-  return _geodcatSortDir === 'asc' ? ' ↑' : ' ↓';
-}
 
-function toggleGeoDcatOrg(idx) {
-  const entry = _geodcatGroupsCache[idx];
-  if (!entry) return;
-  const [orgTitle] = entry;
-  if (_geodcatExpandedOrgs.has(orgTitle)) {
-    _geodcatExpandedOrgs.delete(orgTitle);
-  } else {
-    _geodcatExpandedOrgs.add(orgTitle);
-    _geodcatRevealKey = orgTitle;  // only fade in on expand, not collapse
-  }
-  // See toggleHvdOrg's comment -- no fetch involved, just the height smoothing.
-  _animateHeightSwap(show('geodcatTableWrap'), _renderGeoDcatTable);
-}
 
-function expandAllGeoDcat() {
-  _geodcatGroupsCache.forEach(([orgTitle]) => _geodcatExpandedOrgs.add(orgTitle));
-  _renderGeoDcatTable();
-}
 
-function collapseAllGeoDcat() {
-  _geodcatExpandedOrgs.clear();
-  _renderGeoDcatTable();
-}
 
-function _geodcatRowHtml(d, { indent = false, hidden = false, showOrg = false, reveal = false } = {}) {
-  const rowAttrs = `${hidden ? ' style="display:none"' : ''}${reveal ? ' class="just-revealed"' : ''}`;
-  const findings = _qualityFindingsRow(d, 'geodcat', showOrg ? 3 : 2, indent, rowAttrs);
-  const nb = findings ? ' border-bottom-0' : '';
-  return `
-      <tr${rowAttrs}>
-        <td class="${indent ? 'ps-4' : ''}${nb}"><a href="#" onclick="openDatasetPanel('${esc(d.name)}');return false;" class="text-decoration-none">${esc(d.title)}</a></td>
-        ${showOrg ? `<td class="text-muted small${nb}">${esc(d.org_title || t('quality.hvd_unknown_org'))}</td>` : ''}
-        <td class="${nb}">${d.conforms ? '' : `<span class="badge bg-danger" title="${esc(t('quality.hvd_non_conforming'))}">${d.violation_count}</span>`}</td>
-      </tr>${findings}`;
-}
 
-// See _hvdColgroup's comment -- same reasoning, matched to _geodcatRowHtml's
-// own td order.
-function _geodcatColgroup(showOrg) {
-  return showOrg
-    ? '<colgroup><col style="width:56%"><col style="width:28%"><col style="width:16%"></colgroup>'
-    : '<colgroup><col style="width:80%"><col style="width:20%"></colgroup>';
-}
 
-function _geodcatTableHead(showOrg) {
-  return `
-      ${_geodcatColgroup(showOrg)}
-      <thead><tr>
-        <th style="cursor:pointer" onclick="sortGeoDcatTable('title')">${t('quality.col_dataset')}${geodcatSortArrow('title')}</th>
-        ${showOrg ? `<th>${t('quality.col_org')}</th>` : ''}
-        <th style="cursor:pointer" onclick="sortGeoDcatTable('violation_count')">${t('quality.hvd_col_violations')}${geodcatSortArrow('violation_count')}</th>
-      </tr></thead>`;
-}
+
+
+
+
+
+
+
+
 
 function sortGeoDcatCompact(col) {
   if (_geodcatSortCol === col) _geodcatSortDir = _geodcatSortDir === 'asc' ? 'desc' : 'asc';

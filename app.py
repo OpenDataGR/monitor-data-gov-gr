@@ -4417,7 +4417,12 @@ def _load_check_result_for_user(check_type: str):
         summary[key] = sum(1 for r in datasets if predicate(r))
     if cfg.get("summary_extra"):
         summary.update(cfg["summary_extra"](checked_rows))
-    return {**result, "summary": summary, "datasets": datasets}
+    scoped = {**result, "summary": summary, "datasets": datasets}
+    # Portal-wide extras of the stored result are not theirs to see: the names of datasets that failed to fetch (any organization) and the
+    # catalogue-wide per-property totals. The UI counts properties from the user's own rows instead.
+    for k in ("failed", "violation_properties", "datasets_with_violations"):
+        scoped.pop(k, None)
+    return scoped
 
 
 def _save_check_cache(check_type: str, result: dict) -> None:
