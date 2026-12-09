@@ -181,6 +181,8 @@ ROUTES = {
          "desc": "One dataset's violation/warning list, read from its per-dataset cache row. 404 if there is none, or for an org-scoped user if the dataset is not in their organizations."},
         {"methods": ["POST"], "path": "/api/quality/<check_type>-check/recheck", "params": "JSON {name}",
          "desc": "Re-validates ONE dataset now (check_type hvd, dcat or geodcat), refreshes its per-dataset cache row and patches its row and the headline numbers in the stored result. An org-scoped user can only re-check their own organizations' datasets (a dataset of another organization or outside the check is a 404). Validation runs in a one-shot spawn process; 30 s cooldown per user and dataset, at most 2 in flight per web worker (429), 502 if the portal or the validation fails."},
+        {"methods": ["GET", "POST"], "path": "/api/quality/<check_type>-check/mine", "params": "POST JSON {force}",
+         "desc": "Org-scoped users only (403 otherwise). GET = the latest background job for the user's organizations ({job: null} if none; status running|done|error|interrupted, total/completed/failed/now_ok). POST starts one: default checks only datasets that changed or have no current result (max 300); force=true re-checks the 100 least recently checked, once an hour per organization (429 with retry_after). 409 if a job for these organizations or the full run of that check is running, 429 if 2 scoped jobs already run system-wide."},
         {"methods": ["POST"], "path": "/api/quality/<check_type>-check/cancel", "admin": True,
          "desc": "Requests cancellation of a running check."},
         {"methods": ["GET"], "path": "/api/quality/<check_type>-check/export", "params": "?filters=&q=",

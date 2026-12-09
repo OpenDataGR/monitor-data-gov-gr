@@ -36,7 +36,7 @@ from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import generate_password_hash, check_password_hash
-from models import db, HealthCheck, PortalSnapshot, Communication, CommunicationContact, Case, OrgContact, DatasetGrowthCache, OrgsCache, GeoDatasetsCache, HvdCheckCache, HvdCheckStatus, HvdDatasetCheckCache, DcatApCheckCache, DcatApCheckStatus, DcatApDatasetCheckCache, GeoDcatCheckCache, GeoDcatCheckStatus, GeoDcatDatasetCheckCache, MqaCache, MqaSnapshot, MqaViolationSummary, OrgClassification, OrgSnapshot, ORG_CATEGORIES, User, PasswordResetToken, WebAuthnCredential, MassEmailLog, MassEmailJob, MassEmailRecipient, InboundEmail, InboundEmailCommunication, UnmatchedEmailContact, ExcludedEmailAddress, InboundListenAddress, ApiToken
+from models import db, HealthCheck, PortalSnapshot, Communication, CommunicationContact, Case, OrgContact, DatasetGrowthCache, OrgsCache, GeoDatasetsCache, HvdCheckCache, HvdCheckStatus, HvdDatasetCheckCache, DcatApCheckCache, DcatApCheckStatus, DcatApDatasetCheckCache, GeoDcatCheckCache, GeoDcatCheckStatus, GeoDcatDatasetCheckCache, MqaCache, MqaSnapshot, MqaViolationSummary, OrgClassification, OrgSnapshot, ORG_CATEGORIES, User, PasswordResetToken, WebAuthnCredential, MassEmailLog, MassEmailJob, MassEmailRecipient, ScopedCheckJob, InboundEmail, InboundEmailCommunication, UnmatchedEmailContact, ExcludedEmailAddress, InboundListenAddress, ApiToken
 import rdflib
 import pyshacl
 import config
@@ -678,6 +678,7 @@ _ORG_SCOPE_ALLOWED = [
     (("GET",), re.compile(r"^/api/stats/dataset-growth$")),     # scoped: their own datasets over time
     (("GET",), re.compile(r"^/api/datasets/(?!geo-locations$|formats$|search$)[^/]+$")),
     (("GET",), re.compile(r"^/api/quality/[a-z]+-check(/export|/details)?$")),
+    (("GET", "POST"), re.compile(r"^/api/quality/(hvd|dcat|geodcat)-check/mine$")),    # "check all my datasets" (scoped to their organizations)
     (("POST",), re.compile(r"^/api/quality/(hvd|dcat|geodcat)-check/recheck$")),   # re-check one of THEIR datasets (the route verifies the organization)
     (("GET",), re.compile(r"^/api/organizations(/[^/]+)?$")),
     (("GET",), re.compile(r"^/api/matomo/(top-datasets|top-downloads|top-api-calls|dataset-stats|dataset-analytics)$")),
@@ -4866,46 +4867,72 @@ def _props_of(details) -> dict:
     return agg
 
 
-def _patch_check_blob(check_type: str, cfg: dict, row: dict, old_result: dict | None) -> None:
-    """Puts one freshly checked row into the stored whole-run result and moves the headline numbers by its delta. HVD keeps every
-    row; DCAT-AP / GeoDCAT-AP keep only non-conforming ones, so a row that now conforms leaves the list and one that no longer does joins it."""
+def _patch_check_blob_many(check_type: str, cfg: dict, items: list) -> None:
+    """Puts freshly checked rows -- [(row, previous result or None)] -- into the stored whole-run result and moves the headline numbers by
+    their deltas. HVD keeps every row; DCAT-AP / GeoDCAT-AP keep only non-conforming ones, so a row that now conforms leaves the list and
+    one that no longer does joins it. One read and one write for the whole batch (the blob is large)."""
+    if not items:
+        return
     with app.app_context():
         rec = cfg["cache_model"].query.get(1)
         if not rec:
             return
         data = rec.data()
-        datasets = [d for d in (data.get("datasets") or []) if d.get("name") != row["name"]]
-        new_row = dict(row)
-        kept = cfg["finalize_datasets"]([new_row])
-        if kept:
-            datasets.append(_slim_row(kept[0]) if cfg.get("slim_blob") else kept[0])
-        data["datasets"] = datasets
+        datasets = data.get("datasets") or []
         summary = data.setdefault("summary", {})
-        pkg = row.get("pkg_type") or "dataset"
-        was, now = bool(old_result and old_result.get("conforms")), bool(row.get("conforms"))
-        if old_result is None:
-            summary["checked"] = summary.get("checked", 0) + 1
-        if was != now:
-            summary["conforms"] = max(0, summary.get("conforms", 0) + (1 if now else -1))
-            bt = (summary.get("by_type") or {}).get(pkg)
-            if bt is not None:
-                bt["conforms"] = max(0, bt.get("conforms", 0) + (1 if now else -1))
+        for row, old_result in items:
+            datasets = [d for d in datasets if d.get("name") != row["name"]]
+            new_row = dict(row)
+            kept = cfg["finalize_datasets"]([new_row])
+            if kept:
+                datasets.append(_slim_row(kept[0]) if cfg.get("slim_blob") else kept[0])
+            pkg = row.get("pkg_type") or "dataset"
+            was, now = bool(old_result and old_result.get("conforms")), bool(row.get("conforms"))
+            if old_result is None:
+                summary["checked"] = summary.get("checked", 0) + 1
+            if was != now:
+                summary["conforms"] = max(0, summary.get("conforms", 0) + (1 if now else -1))
+                bt = (summary.get("by_type") or {}).get(pkg)
+                if bt is not None:
+                    bt["conforms"] = max(0, bt.get("conforms", 0) + (1 if now else -1))
+            if data.get("violation_properties") is not None:
+                old_p, new_p = _props_of((old_result or {}).get("details")), _props_of(row.get("details"))
+                vp = data["violation_properties"]
+                for path in set(old_p["props"]) | set(new_p["props"]):
+                    e = vp.setdefault(path, {"violations": 0, "datasets": 0})
+                    for k in ("violations", "datasets"):
+                        e[k] += new_p["props"].get(path, {}).get(k, 0) - old_p["props"].get(path, {}).get(k, 0)
+                    if e["violations"] <= 0 and e["datasets"] <= 0:
+                        del vp[path]
+                data["datasets_with_violations"] = max(0, data.get("datasets_with_violations", 0) + new_p["datasets_with"] - old_p["datasets_with"])
+        data["datasets"] = datasets
         for key, predicate in cfg["summary_flag_fields"]:
             summary[key] = sum(1 for r in datasets if predicate(r))
         if cfg.get("summary_extra"):
             summary.update(cfg["summary_extra"](datasets))
-        if data.get("violation_properties") is not None:
-            old_p, new_p = _props_of((old_result or {}).get("details")), _props_of(row.get("details"))
-            vp = data["violation_properties"]
-            for path in set(old_p["props"]) | set(new_p["props"]):
-                e = vp.setdefault(path, {"violations": 0, "datasets": 0})
-                for k in ("violations", "datasets"):
-                    e[k] += new_p["props"].get(path, {}).get(k, 0) - old_p["props"].get(path, {}).get(k, 0)
-                if e["violations"] <= 0 and e["datasets"] <= 0:
-                    del vp[path]
-            data["datasets_with_violations"] = max(0, data.get("datasets_with_violations", 0) + new_p["datasets_with"] - old_p["datasets_with"])
         rec.data_json = json.dumps(data)
         db.session.commit()
+
+
+def _patch_check_blob(check_type: str, cfg: dict, row: dict, old_result: dict | None) -> None:
+    _patch_check_blob_many(check_type, cfg, [(row, old_result)])
+
+
+def _recheck_one(check_type: str, cfg: dict, d: dict):
+    """Validates one listed package (d = a _list_packages item) in an isolated process and refreshes its per-dataset cache row.
+    -> (result, previous result or None, error text or None). The stored whole-run result is patched by the caller."""
+    prior = cfg["dataset_cache_model"].query.get(d["name"])
+    old_result = None
+    if prior and prior.result_json:
+        cached = prior.result()
+        if isinstance(cached, dict) and isinstance(cached.get("result"), dict):
+            old_result = cached["result"]
+    result = _run_check_one_isolated(check_type, d["name"])
+    if "error" in result:
+        return None, old_result, str(result["error"])[:160]
+    cfg["augment_row"](result, d)
+    _persist_checked_rows(cfg, {d["name"]: d["org_slug"]}, [(d["name"], d["metadata_modified"], result)])
+    return result, old_result, None
 
 
 @app.route("/api/quality/<check_type>-check/recheck", methods=["POST"])
@@ -4937,23 +4964,148 @@ def recheck_dataset(check_type):
         for k in [k for k, v in _recheck_last.items() if now - v > 600]:
             del _recheck_last[k]
     try:
-        model = cfg["dataset_cache_model"]
-        prior = model.query.get(name)
-        old_result = None
-        if prior and prior.result_json:
-            cached = prior.result()
-            if isinstance(cached, dict) and isinstance(cached.get("result"), dict):
-                old_result = cached["result"]
-        result = _run_check_one_isolated(check_type, name)
+        result, old_result, err = _recheck_one(check_type, cfg, d)
     finally:
         with _recheck_lock:
             _recheck_inflight -= 1
-    if "error" in result:
-        return jsonify({"error": "The dataset could not be checked right now: " + str(result["error"])[:160]}), 502
-    cfg["augment_row"](result, d)
-    _persist_checked_rows(cfg, {name: d["org_slug"]}, [(name, d["metadata_modified"], result)])
+    if err:
+        return jsonify({"error": "The dataset could not be checked right now: " + err}), 502
     _patch_check_blob(check_type, cfg, result, old_result)
     return jsonify({"ok": True, "name": name, "title": result.get("title") or name, "conforms": bool(result.get("conforms")), "violation_count": result.get("violation_count", 0)})
+
+
+# ── "Check all my datasets": an org admin's own run ─────────────────────────────────────────────────────────────────────────
+# Same validation as the nightly run, limited to the user's organizations, in the background with a live count. Limits (decided 2026-12-09):
+# by default only datasets whose metadata changed since their last check (max _SCOPED_RUN_MAX_DATASETS); "re-check all" (force) max
+# _SCOPED_RUN_FORCE_MAX datasets and once an hour per organization; one running job per organization, at most _SCOPED_RUN_MAX_GLOBAL at once
+# system-wide, and none while the full run of that check is going (it keeps priority).
+_SCOPED_RUN_MAX_DATASETS = 300
+_SCOPED_RUN_FORCE_MAX = 100
+_SCOPED_RUN_FORCE_COOLDOWN = 3600     # seconds between forced runs of the same organization
+_SCOPED_RUN_MAX_GLOBAL = 2
+_SCOPED_RUN_STALE = 120               # seconds without a heartbeat = the job was killed (deploy / restart)
+_SCOPED_RUN_CHECKPOINT = 20           # datasets between writes to the stored result
+_ORG_SLUG = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+
+
+def _scoped_job_orgs(job) -> set:
+    try:
+        return set(json.loads(job.orgs_json))
+    except (TypeError, ValueError):
+        return set()
+
+
+def _scoped_job_fresh(job) -> bool:
+    return job.status == "running" and bool(job.heartbeat_at) and \
+        (datetime.now(timezone.utc).replace(tzinfo=None) - job.heartbeat_at).total_seconds() < _SCOPED_RUN_STALE
+
+
+def _scoped_job_dict(job) -> dict | None:
+    if not job:
+        return None
+    status = job.status
+    if status == "running" and not _scoped_job_fresh(job):
+        status = "interrupted"
+    return {"id": job.id, "status": status, "force": bool(job.force), "total": job.total, "completed": job.completed,
+            "failed": job.failed, "now_ok": job.now_ok, "error": job.error,
+            "finished_at": job.finished_at.isoformat() if job.finished_at else None}
+
+
+def _scoped_targets(cfg: dict, orgs: list, force: bool) -> list:
+    """The listed packages of these organizations that a run should (re)check."""
+    org_q = " OR ".join(f'organization:"{o}"' for o in orgs)
+    fq = f"({org_q})" + (f' AND {cfg["scope_fq"]}' if cfg["scope_fq"] else "")
+    listed = _list_packages(fq)
+    model = cfg["dataset_cache_model"]
+    cached = {r.name: r for r in model.query.filter(model.name.in_([d["name"] for d in listed])).all()} if listed else {}
+
+    def stale(d):
+        row = cached.get(d["name"])
+        if not row or not row.result_json or row.metadata_modified != d.get("metadata_modified"):
+            return True
+        try:
+            return json.loads(row.result_json).get("_cache_version") != cfg["check_version"]
+        except (TypeError, ValueError):
+            return True
+
+    if force:   # the least recently checked first, so repeated forced runs walk through a big organization
+        listed.sort(key=lambda d: (cached[d["name"]].checked_at if d["name"] in cached and cached[d["name"]].checked_at else datetime.min))
+        return listed[:_SCOPED_RUN_FORCE_MAX]
+    return [d for d in listed if stale(d)][:_SCOPED_RUN_MAX_DATASETS]
+
+
+def _run_scoped_check_job(job_id: int) -> None:
+    with app.app_context():
+        job = ScopedCheckJob.query.get(job_id)
+        cfg = _QUALITY_CHECKS[job.check_type]
+        pending = []
+        def beat(**fields):
+            j = ScopedCheckJob.query.get(job_id)
+            for k, v in fields.items():
+                setattr(j, k, v)
+            j.heartbeat_at = datetime.now(timezone.utc).replace(tzinfo=None)
+            db.session.commit()
+        try:
+            targets = _scoped_targets(cfg, sorted(_scoped_job_orgs(job)), bool(job.force))
+            beat(total=len(targets))
+            done = failed = now_ok = 0
+            for d in targets:
+                result, old_result, err = _recheck_one(job.check_type, cfg, d)
+                done += 1
+                if err:
+                    failed += 1
+                else:
+                    pending.append((result, old_result))
+                    now_ok += 1 if result.get("conforms") else 0
+                if len(pending) >= _SCOPED_RUN_CHECKPOINT:
+                    _patch_check_blob_many(job.check_type, cfg, pending)
+                    pending = []
+                beat(completed=done, failed=failed, now_ok=now_ok)
+            _patch_check_blob_many(job.check_type, cfg, pending)
+            beat(status="done", finished_at=datetime.now(timezone.utc).replace(tzinfo=None))
+        except Exception as exc:
+            try:
+                _patch_check_blob_many(job.check_type, cfg, pending)
+            except Exception:
+                pass
+            beat(status="error", error=str(exc)[:300], finished_at=datetime.now(timezone.utc).replace(tzinfo=None))
+
+
+@app.route("/api/quality/<check_type>-check/mine", methods=["GET", "POST"])
+def scoped_check_run(check_type):
+    cfg = _QUALITY_CHECKS.get(check_type)
+    if not cfg:
+        return jsonify({"error": "Unknown check type"}), 404
+    scope = _session_org_scope()
+    if scope is None:
+        return jsonify({"error": "This is for organization users; use the full check."}), 403
+    orgs = sorted(o for o in scope if isinstance(o, str) and _ORG_SLUG.match(o))
+    if not orgs:
+        return jsonify({"error": "No organizations in your scope."}), 400
+    mine = [j for j in ScopedCheckJob.query.filter_by(check_type=check_type).order_by(ScopedCheckJob.id.desc()).limit(50).all()
+            if _scoped_job_orgs(j) & set(orgs)]
+    if freq.method == "GET":
+        return jsonify({"job": _scoped_job_dict(mine[0] if mine else None)})
+
+    force = bool((freq.get_json(silent=True) or {}).get("force"))
+    if any(_scoped_job_fresh(j) for j in mine):
+        return jsonify({"error": "A check of your organizations is already running.", "job": _scoped_job_dict(next(j for j in mine if _scoped_job_fresh(j)))}), 409
+    if _get_check_status(check_type)["running"]:
+        return jsonify({"error": "The full check is running right now; try again when it has finished."}), 409
+    if sum(1 for j in ScopedCheckJob.query.filter_by(status="running").all() if _scoped_job_fresh(j)) >= _SCOPED_RUN_MAX_GLOBAL:
+        return jsonify({"error": "Several organizations are checking at the moment; try again in a few minutes."}), 429
+    if force:
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        last = next((j for j in mine if j.force and j.created_at), None)
+        if last and (now - last.created_at).total_seconds() < _SCOPED_RUN_FORCE_COOLDOWN:
+            wait = int(_SCOPED_RUN_FORCE_COOLDOWN - (now - last.created_at).total_seconds())
+            return jsonify({"error": f"A full re-check of your datasets can be started once an hour; try again in {wait // 60 + 1} minutes.", "retry_after": wait}), 429
+    job = ScopedCheckJob(check_type=check_type, user_id=session.get("user_id"), orgs_json=json.dumps(orgs), force=force, status="running",
+                         heartbeat_at=datetime.now(timezone.utc).replace(tzinfo=None))
+    db.session.add(job)
+    db.session.commit()
+    threading.Thread(target=_run_scoped_check_job, args=(job.id,), daemon=True).start()
+    return jsonify({"started": True, "job": _scoped_job_dict(job)})
 
 
 @app.route("/api/quality/<check_type>-check/export")

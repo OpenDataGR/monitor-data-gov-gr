@@ -543,6 +543,28 @@ class MassEmailLog(db.Model):
         }
 
 
+class ScopedCheckJob(db.Model):
+    """An organization admin's "check all my datasets" run (hvd / dcat / geodcat) -- the same validation as the nightly run, limited to
+    their own organizations. State lives in the DB, not in a worker, because the status is polled from whichever web worker answers; a
+    'running' job whose heartbeat is stale was killed (deploy) and no longer blocks a new one. user_id is a plain column, like MassEmailJob's."""
+    __tablename__ = "scoped_check_jobs"
+
+    id           = db.Column(db.Integer, primary_key=True)
+    check_type   = db.Column(db.String(20), nullable=False, index=True)
+    user_id      = db.Column(db.Integer)
+    orgs_json    = db.Column(db.Text, nullable=False)       # the CKAN org slugs this run covers
+    force        = db.Column(db.Boolean, nullable=False, default=False)
+    status       = db.Column(db.String(20), nullable=False, default="running", index=True)   # running | done | error
+    total        = db.Column(db.Integer, nullable=False, default=0)
+    completed    = db.Column(db.Integer, nullable=False, default=0)
+    failed       = db.Column(db.Integer, nullable=False, default=0)
+    now_ok       = db.Column(db.Integer, nullable=False, default=0)    # datasets that ended with no findings
+    error        = db.Column(db.Text)
+    created_at   = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    heartbeat_at = db.Column(db.DateTime)
+    finished_at  = db.Column(db.DateTime)
+
+
 class MassEmailJob(db.Model):
     """One audience-based mass email (see app.admin_mass_email). The recipients are resolved ONCE, when the send is
     confirmed, and stored as MassEmailRecipient rows -- so what was previewed is exactly what is sent, the send runs in

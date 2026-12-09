@@ -232,6 +232,9 @@ const TRANSLATIONS = {
     'quality.dcat_panel_props': 'Failing properties (datasets)', 'quality.dcat_panel_noprops': 'No property statistics yet: run the check.', 'quality.dcat_no_property': '(no property)',
     'quality.dcat_panel_rerun': 'Counts are from the last full run; per-dataset lists appear after the next run.',
     'quality.hvd_none_for_you': 'No HVD-tagged datasets were found in the organizations you can see.', 'recheck.btn': 'Check again', 'recheck.hint': 'Re-validates only this dataset now. Use it after you changed the dataset in the portal.', 'recheck.running': 'Checking…',
+    'mine.changed': 'Check my changed datasets', 'mine.all': 'Re-check all my datasets (up to 100, once an hour)', 'mine.hint': 'Checks the datasets of your organizations that changed since their last check.',
+    'mine.running': 'Checking {done} / {total}…', 'mine.done': 'Checked {n} dataset(s): {ok} without findings, {failed} could not be checked.', 'mine.none': 'Nothing to check: no dataset has changed since its last check.',
+    'mine.interrupted': 'The last check was interrupted: start it again.', 'mine.finished': 'Check of your datasets finished', 'mine.failed': 'Could not check your datasets',
     'recheck.done': 'Dataset re-checked', 'recheck.now_ok': 'No findings any more.', 'recheck.now_ok_gone': 'No findings any more, so it has left the list of non-conforming datasets.', 'recheck.still': 'Still {n} finding(s).', 'recheck.failed': 'Could not re-check',
     'fix.portal': 'portal', 'fix.portal_hint': 'Caused by how the portal exports the data (reported to the portal team). You cannot change it in the dataset form.',
     'fix.kpi': 'You can fix', 'fix.note': 'Findings tagged "portal" (grey) come from how the portal exports the data, not from what you entered, and are being fixed centrally. "You can fix" counts datasets with at least one finding you can change in the dataset form.',
@@ -985,6 +988,9 @@ const TRANSLATIONS = {
     'quality.dcat_panel_props': 'Ιδιότητες που αποτυγχάνουν (σύνολα δεδομένων)', 'quality.dcat_panel_noprops': 'Δεν υπάρχουν ακόμη στατιστικά ιδιοτήτων: εκτελέστε τον έλεγχο.', 'quality.dcat_no_property': '(χωρίς ιδιότητα)',
     'quality.dcat_panel_rerun': 'Οι αριθμοί προέρχονται από την τελευταία πλήρη εκτέλεση· οι λίστες ανά σύνολο εμφανίζονται μετά την επόμενη εκτέλεση.',
     'quality.hvd_none_for_you': 'Δεν βρέθηκαν σύνολα δεδομένων με σήμανση HVD στους οργανισμούς που βλέπετε.', 'recheck.btn': 'Νέος έλεγχος', 'recheck.hint': 'Ελέγχει ξανά μόνο αυτό το σύνολο τώρα. Χρησιμοποιήστε το αφού αλλάξετε το σύνολο στην πύλη.', 'recheck.running': 'Έλεγχος…',
+    'mine.changed': 'Έλεγχος των αλλαγμένων συνόλων μου', 'mine.all': 'Νέος έλεγχος όλων των συνόλων μου (έως 100, μία φορά την ώρα)', 'mine.hint': 'Ελέγχει τα σύνολα των οργανισμών σας που άλλαξαν από τον τελευταίο έλεγχό τους.',
+    'mine.running': 'Έλεγχος {done} / {total}…', 'mine.done': 'Ελέγχθηκαν {n} σύνολα: {ok} χωρίς ευρήματα, {failed} δεν ήταν δυνατό να ελεγχθούν.', 'mine.none': 'Δεν υπάρχει τίποτα προς έλεγχο: κανένα σύνολο δεν άλλαξε από τον τελευταίο έλεγχο.',
+    'mine.interrupted': 'Ο τελευταίος έλεγχος διακόπηκε: ξεκινήστε τον ξανά.', 'mine.finished': 'Ο έλεγχος των συνόλων σας ολοκληρώθηκε', 'mine.failed': 'Δεν ήταν δυνατός ο έλεγχος των συνόλων σας',
     'recheck.done': 'Το σύνολο ελέγχθηκε ξανά', 'recheck.now_ok': 'Δεν υπάρχουν πλέον ευρήματα.', 'recheck.now_ok_gone': 'Δεν υπάρχουν πλέον ευρήματα, οπότε έφυγε από τη λίστα των μη συμμορφούμενων.', 'recheck.still': 'Παραμένουν {n} ευρήματα.', 'recheck.failed': 'Ο νέος έλεγχος δεν ήταν δυνατός',
     'fix.portal': 'πύλη', 'fix.portal_hint': 'Οφείλεται στον τρόπο που η πύλη εξάγει τα δεδομένα (έχει αναφερθεί στην ομάδα της πύλης). Δεν αλλάζει από τη φόρμα του συνόλου δεδομένων.',
     'fix.kpi': 'Διορθώνονται από εσάς', 'fix.note': 'Τα ευρήματα με την ένδειξη «πύλη» (γκρι) οφείλονται στον τρόπο που η πύλη εξάγει τα δεδομένα και όχι σε όσα καταχωρίσατε, και διορθώνονται κεντρικά. Το «Διορθώνονται από εσάς» μετρά τα σύνολα με τουλάχιστον ένα εύρημα που αλλάζει από τη φόρμα του συνόλου δεδομένων.',
@@ -4031,6 +4037,7 @@ function _qualityHintHtml(iconClass, key) {
 // check someone else left running) without triggering a new one -- "Run HVD
 // Check" is the only thing that ever starts a fresh check.
 async function _loadQualityTab() {
+  if (ORG_SCOPED) ['hvd', 'dcat', 'geodcat'].forEach(_mineInit);
   show('hvdCheckResults').innerHTML = _qualityLoadingHtml();
   show('dcatCheckResults').innerHTML = _qualityLoadingHtml();
   show('geodcatCheckResults').innerHTML = _qualityLoadingHtml();
@@ -4182,6 +4189,67 @@ async function recheckQualityDataset(kind, name, btn) {
     showToast(t('recheck.failed'), e.message);
     btn.disabled = false; btn.innerHTML = label;
   }
+}
+
+// Reloads a tab's list from the server keeping its filters and search text (after an organization's own run).
+async function _qualityReload(kind) {
+  const u = _QUALITY_UI[kind], keep = new Set(u.filters()), q = show(u.search).value;
+  const res = await fetch(API_BASE + `api/quality/${kind}-check`).then(x => x.json());
+  if (res.result) { u.render(res.result); u.set(keep); show(u.search).value = q; u.table(); }
+}
+
+// ── "Check all my datasets" (organization users): a background run over their own datasets; the server enforces the limits.
+const _mineTimers = {};
+function _mineDoneText(job) {
+  return t('mine.done').replace('{n}', fmt(job.completed)).replace('{ok}', fmt(job.now_ok)).replace('{failed}', fmt(job.failed));
+}
+function _mineRender(kind, job) {
+  const w = document.getElementById(kind + 'MineWrap');
+  if (!w) return;
+  const running = !!job && job.status === 'running';
+  let note = '';
+  if (running) note = `<span class="small text-muted"><span class="spinner-border spinner-border-sm me-1"></span>${esc(t('mine.running').replace('{done}', fmt(job.completed)).replace('{total}', fmt(job.total)))}</span>`;
+  else if (job && job.status === 'interrupted') note = `<span class="small text-warning">${esc(t('mine.interrupted'))}</span>`;
+  else if (job && job.status === 'done') note = `<span class="small text-muted">${esc(job.total ? _mineDoneText(job) : t('mine.none'))}</span>`;
+  w.innerHTML = `<div class="btn-group btn-group-sm">
+      <button type="button" class="btn btn-primary" ${running ? 'disabled' : ''} title="${esc(t('mine.hint'))}" onclick="startMineRun('${kind}', false)"><i class="bi bi-arrow-repeat me-1"></i>${esc(t('mine.changed'))}</button>
+      <button type="button" class="btn btn-primary dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" ${running ? 'disabled' : ''}></button>
+      <ul class="dropdown-menu"><li><a class="dropdown-item" href="#" onclick="startMineRun('${kind}', true);return false;">${esc(t('mine.all'))}</a></li></ul>
+    </div>${note}`;
+}
+async function _mineStatus(kind) {
+  const r = await fetch(API_BASE + `api/quality/${kind}-check/mine`);
+  return r.ok ? (await r.json()).job : null;
+}
+function _minePoll(kind) {
+  clearInterval(_mineTimers[kind]);
+  _mineTimers[kind] = setInterval(async () => {
+    let job = null;
+    try { job = await _mineStatus(kind); } catch (e) { return; }
+    _mineRender(kind, job);
+    if (job && job.status === 'running') return;
+    clearInterval(_mineTimers[kind]);
+    if (job && job.status === 'done' && job.total) {
+      await _qualityReload(kind).catch(() => {});
+      showToast(t('mine.finished'), _mineDoneText(job));
+    } else if (job && job.status === 'error') showToast(t('mine.failed'), job.error || '');
+  }, 3000);
+}
+async function startMineRun(kind, force) {
+  try {
+    const r = await fetch(API_BASE + `api/quality/${kind}-check/mine`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ force }) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) { showToast(t('mine.failed'), data.error || String(r.status)); return; }
+    _mineRender(kind, data.job);
+    _minePoll(kind);
+  } catch (e) { showToast(t('mine.failed'), e.message); }
+}
+async function _mineInit(kind) {
+  try {
+    const job = await _mineStatus(kind);
+    _mineRender(kind, job);
+    if (job && job.status === 'running') _minePoll(kind);
+  } catch (e) { _mineRender(kind, null); }
 }
 
 // A headline number that is also a filter. key null = "everything" (clears the filters); `active` highlights it.
