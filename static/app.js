@@ -4372,6 +4372,17 @@ function qMsg(m) {
   if ((r = m.match(/^(.+) doesn't reference the expected type of resource\.$/)) && lab(r[1])) return cap(lab(r[1])) + ': δεν παραπέμπει στον αναμενόμενο τύπο πόρου.';
   if ((r = m.match(/^(.+) has the wrong data type\.$/)) && lab(r[1])) return cap(lab(r[1])) + ': λάθος τύπος δεδομένων.';
   if ((r = m.match(/^Issue with (.+)\.$/)) && lab(r[1])) return cap(lab(r[1])) + ': πρόβλημα.';
+  // pySHACL's own phrases (what is not rewritten above): translate the wording, keep the IRIs
+  if (/^(Value is not|Less than \d|More than \d|Node )/.test(m)) {
+    return m
+      .replace(/^Value is not Literal with datatype (\S+)/, 'Η τιμή δεν είναι literal με τύπο δεδομένων $1')
+      .replace(/^Value is not (.+?)$/, 'Η τιμή δεν είναι $1')
+      .replace(/^Less than (\d+) values on/, 'Λιγότερες από $1 τιμές στο')
+      .replace(/^More than (\d+) values on/, 'Περισσότερες από $1 τιμές στο')
+      .replace(/^Node /, 'Ο κόμβος ')
+      .replace(/ must conform to one or more shapes in/, ' πρέπει να συμμορφώνεται με ένα ή περισσότερα shapes:')
+      .replace(/ does not contain a value in the set:/, ' δεν περιέχει τιμή από το σύνολο:');
+  }
   return m;
 }
 
@@ -4514,7 +4525,7 @@ function _renderDcatTable() {
       <thead class="bg-body"><tr>
         <th style="cursor:pointer" onclick="sortDcatCompact('title')">${esc(t('quality.col_dataset'))}${arrow('title')}</th>
         <th style="width:200px;cursor:pointer" onclick="sortDcatCompact('org')">${esc(t('quality.col_org'))}${arrow('org')}</th>
-        ${th('violation_count', t('quality.hvd_col_violations'), all.filter(d => !d.conforms).length, 96)}
+        ${th('violation_count', t('quality.hvd_col_violations'), all.filter(d => !d.conforms).length, 120)}
         ${th('structural_issue', t('quality.dcat_col_structural'), all.filter(d => d.structural_issue).length, 96)}
         ${th('vocabulary_issue', t('quality.dcat_col_vocabulary'), all.filter(d => d.vocabulary_issue).length, 96)}
         <th></th></tr></thead>
