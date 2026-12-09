@@ -3335,7 +3335,7 @@ function _renderHvdMatrix(wrap, datasets) {
   const specMsgs = d => Array.isArray(d.details) && d.details.length
     ? `<details class="mt-2"><summary class="small text-muted" style="cursor:pointer">${esc(t('hvd_ui.spec_messages'))} (${d.details.length})</summary>
         <ul class="small mb-0 mt-1 ps-3">${d.details.map(v => {
-          const m = String(v.message || ''), short = m.length > 220 ? m.slice(0, 220) + '…' : m;
+          const m = qMsg(v.message), short = m.length > 220 ? m.slice(0, 220) + '…' : m;
           return `<li class="${v.severity === 'violation' ? 'text-danger' : 'text-warning'}" title="${esc(m)}">${esc(short)}${v.count > 1 ? ` ×${v.count}` : ''}</li>`;
         }).join('')}</ul></details>` : '';
   const rowsHtml = shown.map(d => `
@@ -3804,7 +3804,7 @@ function _hvdRowHtml(d, { indent = false, hidden = false, showOrg = false, revea
         <td colspan="${cols}" class="${indent ? 'ps-4 ' : ''}pt-0 pb-2">
           <details>
             <summary class="small text-muted" style="cursor:pointer">${t('quality.hvd_details')} (${d.details.length})</summary>
-            <ul class="small mb-0 mt-1 ps-3">${d.details.map(v => `<li class="${v.severity === 'violation' ? 'text-danger' : 'text-warning'}" title="${esc(v.raw_message || '')}">${esc(v.message)}${v.count > 1 ? ` <span class="text-muted">(×${v.count})</span>` : ''}</li>`).join('')}</ul>
+            <ul class="small mb-0 mt-1 ps-3">${d.details.map(v => `<li class="${v.severity === 'violation' ? 'text-danger' : 'text-warning'}" title="${esc(v.raw_message || '')}">${esc(qMsg(v.message))}${v.count > 1 ? ` <span class="text-muted">(×${v.count})</span>` : ''}</li>`).join('')}</ul>
           </details>
         </td>
       </tr>` : '';
@@ -4275,8 +4275,72 @@ function collapseAllDcat() {
 // A DCAT-AP / GeoDCAT-AP row's violation list. The stored result no longer carries `details` (it was 141 MB for
 // DCAT-AP): the list is fetched from the per-dataset cache the first time the row is expanded. A row that does
 // carry its details (an older stored result) renders as before.
+// Display-time Greek for the fixed English sentences the server stores in a finding (app.py: _friendly_shacl_message / _generic_property_message).
+// Anything not listed (raw SHACL text) stays as it is. Keep in step with those functions.
+const QUALITY_MSG_EL = {
+ "A distribution must be EITHER a bulk download (it has a download URL) OR give access to an API (it has an access service) -- not both and not neither. Split it into two distributions.": "Μια διανομή πρέπει να είναι ΕΙΤΕ μαζική λήψη (έχει download URL) ΕΙΤΕ πρόσβαση σε API (έχει access service) — όχι και τα δύο, ούτε κανένα. Χωρίστε την σε δύο διανομές.",
+ "The HVD category isn't the most precise one: choose its most specific sub-category (a narrower category exists).": "Η κατηγορία HVD δεν είναι η πιο ακριβής: επιλέξτε την πιο συγκεκριμένη υποκατηγορία (υπάρχει στενότερη κατηγορία).",
+ "There is no English description (HVD reporting requires one; the EU's translation service can also add it).": "Δεν υπάρχει αγγλική περιγραφή (η αναφορά HVD την απαιτεί· την προσθέτει και η υπηρεσία μετάφρασης της ΕΕ).",
+ "There is no English title (HVD reporting requires one; the EU's translation service can also add it).": "Δεν υπάρχει αγγλικός τίτλος (η αναφορά HVD τον απαιτεί· τον προσθέτει και η υπηρεσία μετάφρασης της ΕΕ).",
+ "The text has no language tag (it must be a language-tagged text, e.g. @el or @en).": "Το κείμενο δεν έχει ετικέτα γλώσσας (πρέπει να είναι κείμενο με γλώσσα, π.χ. @el ή @en).",
+ "No licence and no rights statement: HVD requires legal information on every distribution and API.": "Ούτε άδεια ούτε δήλωση δικαιωμάτων: το HVD απαιτεί νομικές πληροφορίες σε κάθε διανομή και API.",
+ "The contact point has neither an email address nor a web address (recommended).": "Το σημείο επικοινωνίας δεν έχει ούτε email ούτε διεύθυνση ιστού (συνιστάται).",
+ "The cited legislation isn't linked to a recognized EU legal resource (ELI) — likely plain text instead of the official reference.": "Η νομοθεσία που αναφέρεται δεν συνδέεται με αναγνωρισμένο νομικό πόρο της ΕΕ (ELI) — πιθανόν απλό κείμενο αντί για την επίσημη αναφορά.",
+ "The applicable HVD legislation isn't cited as a properly linked legal resource.": "Η εφαρμοστέα νομοθεσία HVD δεν αναφέρεται ως σωστά συνδεδεμένος νομικός πόρος.",
+ "No API (data access service) is linked to this dataset, as HVD rules require.": "Δεν υπάρχει συνδεδεμένο API (υπηρεσία πρόσβασης δεδομένων) στο σύνολο, όπως απαιτούν οι κανόνες HVD.",
+ "An API is linked, but it isn't described as a proper dcat:DataService.": "Υπάρχει συνδεδεμένο API, αλλά δεν περιγράφεται ως σωστό dcat:DataService.",
+ "An API is linked, but only inline — it has no stable web address of its own.": "Υπάρχει συνδεδεμένο API, αλλά μόνο ενσωματωμένο — δεν έχει δική του σταθερή διεύθυνση.",
+ "The dataset's license couldn't be matched to a known open-license entry in the EU's vocabulary.": "Η άδεια του συνόλου δεν αντιστοιχίστηκε σε γνωστή ανοιχτή άδεια του λεξιλογίου της ΕΕ.",
+ "Unrecognized SHACL validation issue.": "Μη αναγνωρισμένο εύρημα επικύρωσης SHACL."
+};
+const QUALITY_LABEL_EL = {
+ "the applicable EU legislation citation": "η αναφορά στην εφαρμοστέα νομοθεσία της ΕΕ",
+ "the HVD category classification": "η κατηγοριοποίηση HVD",
+ "the link back to the dataset this API serves": "ο σύνδεσμος προς το σύνολο που εξυπηρετεί το API",
+ "the API's endpoint URL": "το endpoint URL του API",
+ "the API's endpoint documentation": "η τεκμηρίωση του endpoint του API",
+ "the contact point": "το σημείο επικοινωνίας",
+ "the title": "ο τίτλος",
+ "the description": "η περιγραφή",
+ "the documentation/reference page": "η σελίδα τεκμηρίωσης/αναφοράς",
+ "the rights statement": "η δήλωση δικαιωμάτων",
+ "the license": "η άδεια",
+ "the standard/specification it conforms to": "το πρότυπο/προδιαγραφή στην οποία συμμορφώνεται",
+ "at least one distribution (downloadable file/API)": "τουλάχιστον μία διανομή (αρχείο προς λήψη/API)",
+ "the dataset series it belongs to": "η σειρά συνόλων στην οποία ανήκει",
+ "the contact point's email address": "το email του σημείου επικοινωνίας",
+ "the contact point's web address": "η διεύθυνση ιστού του σημείου επικοινωνίας",
+ "the vocabulary/scheme reference": "η αναφορά στο λεξιλόγιο/σχήμα",
+ "the linked API (access service)": "το συνδεδεμένο API (access service)",
+ "the API's access URL": "το access URL του API",
+ "the publisher": "ο εκδότης",
+ "the language": "η γλώσσα",
+ "the theme/category classification": "η κατηγοριοποίηση θέματος",
+ "the update frequency": "η συχνότητα ενημέρωσης",
+ "the geographic coverage": "η γεωγραφική κάλυψη",
+ "the resource type": "ο τύπος πόρου",
+ "the access rights statement": "η δήλωση δικαιωμάτων πρόσβασης",
+ "the distribution's status": "η κατάσταση της διανομής",
+ "the file format": "ο τύπος αρχείου",
+ "the media type": "ο τύπος μέσου (media type)"
+};
+function qMsg(m) {
+  m = String(m || '');
+  if (_lang !== 'el') return m;
+  if (QUALITY_MSG_EL[m]) return QUALITY_MSG_EL[m];
+  const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+  let r;
+  const lab = en => QUALITY_LABEL_EL[en] || QUALITY_LABEL_EL[en.charAt(0).toLowerCase() + en.slice(1)];
+  if ((r = m.match(/^Missing (.+)\.$/)) && lab(r[1])) return 'Λείπει ' + lab(r[1]) + '.';
+  if ((r = m.match(/^(.+) isn't a properly linked resource \(a plain value instead of a URI\)\.$/)) && lab(r[1])) return cap(lab(r[1])) + ': απλή τιμή αντί για URI (πόρο).';
+  if ((r = m.match(/^(.+) doesn't reference the expected type of resource\.$/)) && lab(r[1])) return cap(lab(r[1])) + ': δεν παραπέμπει στον αναμενόμενο τύπο πόρου.';
+  if ((r = m.match(/^(.+) has the wrong data type\.$/)) && lab(r[1])) return cap(lab(r[1])) + ': λάθος τύπος δεδομένων.';
+  if ((r = m.match(/^Issue with (.+)\.$/)) && lab(r[1])) return cap(lab(r[1])) + ': πρόβλημα.';
+  return m;
+}
+
 function _qualityViolationList(details) {
-  return `<ul class="small mb-0 mt-1">${(details || []).map(v => `<li class="${v.severity === 'violation' ? 'text-danger' : 'text-warning'}" title="${esc(v.raw_message || '')}">${esc(v.message)}${v.count > 1 ? ` <span class="text-muted">(×${v.count})</span>` : ''}${_qualityCategoryTag(v)}</li>`).join('')}</ul>`;
+  return `<ul class="small mb-0 mt-1">${(details || []).map(v => `<li class="${v.severity === 'violation' ? 'text-danger' : 'text-warning'}" title="${esc(v.raw_message || '')}">${esc(qMsg(v.message))}${v.count > 1 ? ` <span class="text-muted">(×${v.count})</span>` : ''}${_qualityCategoryTag(v)}</li>`).join('')}</ul>`;
 }
 
 // Findings that do not count toward DCAT-AP compliance (the EU scores the structural rules only) carry their kind.
