@@ -4725,6 +4725,8 @@ def _do_run_check(check_type: str) -> None:
             "datasets":    cfg["finalize_datasets"](checked),
             "partial":     cancelled,
             "finished_at": datetime.now(timezone.utc).isoformat(),
+            # which datasets were skipped and why (the summary only has the count)
+            "failed":      [{"name": r.get("name"), "error": str(r.get("error"))[:160]} for r in failed[:100]],
         }
         if agg is not None:
             result["violation_properties"] = agg["props"]

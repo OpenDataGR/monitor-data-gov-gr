@@ -3489,8 +3489,9 @@ function _renderHvdCheck(result) {
       </details>
     </div>`;
 
+  const _failedList = (result.failed || []).map(f => `${esc(f.name || '?')} (${esc(f.error || '')})`).join('<br>');
   const failedNote = s.failed_to_fetch
-    ? `<p class="text-muted small mb-2">${t('quality.hvd_failed_note').replace('{n}', fmt(s.failed_to_fetch))}</p>` : '';
+    ? `<p class="text-muted small mb-2">${t('quality.hvd_failed_note').replace('{n}', fmt(s.failed_to_fetch))}${_failedList ? `<br><span class="small">${_failedList}</span>` : ''}</p>` : '';
   const cacheNote = s.reused_from_cache
     ? `<p class="text-muted small mb-2"><i class="bi bi-lightning-charge me-1"></i>${t('quality.hvd_cache_note').replace('{n}', fmt(s.reused_from_cache)).replace('{total}', fmt(s.total))}</p>`
     : '';
@@ -3979,8 +3980,9 @@ function _renderDcatCheck(result) {
       <div id="dcatSummary" class="row g-2"></div>
     </div>`;
 
+  const _failedList = (result.failed || []).map(f => `${esc(f.name || '?')} (${esc(f.error || '')})`).join('<br>');
   const failedNote = s.failed_to_fetch
-    ? `<p class="text-muted small mb-2">${t('quality.hvd_failed_note').replace('{n}', fmt(s.failed_to_fetch))}</p>` : '';
+    ? `<p class="text-muted small mb-2">${t('quality.hvd_failed_note').replace('{n}', fmt(s.failed_to_fetch))}${_failedList ? `<br><span class="small">${_failedList}</span>` : ''}</p>` : '';
   const cacheNote = s.reused_from_cache
     ? `<p class="text-muted small mb-2"><i class="bi bi-lightning-charge me-1"></i>${t('quality.hvd_cache_note').replace('{n}', fmt(s.reused_from_cache)).replace('{total}', fmt(s.total))}</p>`
     : '';
@@ -4409,8 +4411,9 @@ function _renderGeoDcatCheck(result) {
       <div id="geodcatSummary" class="row g-2"></div>
     </div>`;
 
+  const _failedList = (result.failed || []).map(f => `${esc(f.name || '?')} (${esc(f.error || '')})`).join('<br>');
   const failedNote = s.failed_to_fetch
-    ? `<p class="text-muted small mb-2">${t('quality.hvd_failed_note').replace('{n}', fmt(s.failed_to_fetch))}</p>` : '';
+    ? `<p class="text-muted small mb-2">${t('quality.hvd_failed_note').replace('{n}', fmt(s.failed_to_fetch))}${_failedList ? `<br><span class="small">${_failedList}</span>` : ''}</p>` : '';
   const cacheNote = s.reused_from_cache
     ? `<p class="text-muted small mb-2"><i class="bi bi-lightning-charge me-1"></i>${t('quality.hvd_cache_note').replace('{n}', fmt(s.reused_from_cache)).replace('{total}', fmt(s.total))}</p>`
     : '';

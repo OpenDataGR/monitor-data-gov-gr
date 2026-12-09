@@ -25,6 +25,10 @@ the DCAT-AP full re-run (`_DCAT_CHECK_VERSION` 5, hours, resumable), the HVD re-
   check `dkim=pass`, and look at where replies to a no-reply address go. The 1,000/month cap itself is NOT solved by the DNS records -- still ask: raise it? a separate subuser/limit?
   Until then set `EMAIL_MONTHLY_LIMIT=1000` and `EMAIL_MONTHLY_RESERVE=500` in the VM `.env` (the guard is deployed but OFF without them). The current key is mail-send only (403 on
   `/v3/user/credits` and `/v3/stats`), so reading real usage needs the new key; then add `SENDGRID_USAGE_API_KEY` and read usage instead of a manual reserve.
+- **HVD EU-tool calibration DONE (2026-12-09)** against the tool's own data (`data.europa.eu/hvdetl-output/dashboard/data/{compliance,datasets}_country_gr.json`, catalogue `data-gov-gr`, 1,233 datasets / 855 APIs): our `hvd_eu_tool.evaluate` matches exactly on
+  distributions without accessURL (328), without licence (198), bulk/API without an open licence (45/36), and on the 8 datasets without an HVD-tagged distribution; the 7 "no English title/description" are data services (we count 14 because we also see
+  the untagged-service exports); the 19 "no HVD category" are datasets with an EMPTY `hvd_category` in CKAN (outside our HVD scope -- owners to tag or the contractor to export); 39 datasets the EU counts (Region of Crete geoportal, `apdkritis`) are NOT in our CKAN at all
+  (explains most of 150 vs 178 "bulk without downloadURL"). The run result now stores `failed: [{name, error}]` and the three Quality tabs list the skipped datasets under the count.
 - **After the DCAT-AP re-run finishes:** expect the pass rate to drop (law cited as text, `dct:identifier` as IRI, language/mediaType as text); compare the MQA tab's per-property table with the
   EU's (should be close now); read the top GeoDCAT-AP rows of `tools/violation_report.sql` (run on the VM) -- that list is what the contractor must fix.
 - **Contractor list (Απόστολος, portal export):** `dct:format` as an EU file-type IRI, `dcat:byteSize` as `xsd:decimal`, `dcat:mediaType` as an IANA IRI, `applicableLegislation` as an ELI IRI,
