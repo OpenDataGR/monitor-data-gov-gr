@@ -3212,6 +3212,9 @@ const HVD_SPEC_COLS = [
   ['license_issue',        d => d.license_status && d.license_status !== 'open' ? 1 : 0],
   ['publisher_mismatch',   d => d.publisher_mismatch ? 1 : 0],
 ];
+HVD_FILTER_PREDICATES['eu_clean']    = d => _hvdMxFails(d) === 0;
+HVD_FILTER_PREDICATES['eu_findings'] = d => _hvdMxFails(d) > 0;
+HVD_FILTER_PREDICATES['spec_ok']     = d => !!d.conforms;
 HVD_FILTER_PREDICATES['license_issue'] = d => !!d.license_status && d.license_status !== 'open';
 const _hvdAllFails = d => _hvdMxFails(d) + HVD_SPEC_COLS.reduce((n, [, f]) => n + (f(d) ? 1 : 0), 0);
 const _hvdMxFails = d => _hvdMxIds.reduce((n, id) => n + ((d.eu_findings && d.eu_findings[id]) ? 1 : 0), 0);
@@ -3256,14 +3259,20 @@ function _hvdEuHeaderHtml(s) {
       <div id="hvdEuSearchSlot" class="mb-3"></div>
       <details class="mb-3"><summary class="small fw-semibold" style="cursor:pointer"><i class="bi bi-list-check me-1"></i>${esc(t('hvd_ui.checks_panel'))}</summary>
         <div id="hvdChecksPanel" class="row g-3 mt-1"></div></details>
-      <div class="d-flex flex-wrap gap-3">
-        ${kpi(s.checked, t('quality.hvd_checked'), '')}
-        ${kpi(s.checked - withFindings, t('hvd_ui.kpi_clean'), 'text-success')}
-        ${kpi(withFindings, t('hvd_ui.kpi_findings'), 'text-danger')}
-        ${kpi(s.conforms ?? 0, t('hvd_ui.kpi_spec'), 'text-primary')}
-      </div>
+      <div id="hvdKpis" class="d-flex flex-wrap gap-3"></div>
       <p class="text-muted small mt-2 mb-0"><i class="bi bi-info-circle me-1"></i>${esc(t('hvd_ui.legend'))}</p>
     </div>`;
+}
+
+function _renderHvdKpis() {
+  const el = document.getElementById('hvdKpis'), s = _hvdLastResult && _hvdLastResult.summary;
+  if (!el || !s) return;
+  const rows = _hvdLastResult.datasets || [], f = _hvdActiveFilters;
+  const withFindings = rows.filter(d => _hvdMxFails(d) > 0).length;
+  el.innerHTML = _kpiBox(s.checked, t('quality.hvd_checked'), '', null, !f.size, 'toggleHvdCardFilter', 'clearHvdCardFilters') +
+    _kpiBox(s.checked - withFindings, t('hvd_ui.kpi_clean'), 'text-success', 'eu_clean', f.has('eu_clean'), 'toggleHvdCardFilter', 'clearHvdCardFilters') +
+    _kpiBox(withFindings, t('hvd_ui.kpi_findings'), 'text-danger', 'eu_findings', f.has('eu_findings'), 'toggleHvdCardFilter', 'clearHvdCardFilters') +
+    _kpiBox(s.conforms ?? 0, t('hvd_ui.kpi_spec'), 'text-primary', 'spec_ok', f.has('spec_ok'), 'toggleHvdCardFilter', 'clearHvdCardFilters');
 }
 
 function setHvdEuCheck(id) {
@@ -3307,6 +3316,7 @@ function _renderHvdChecksPanel() {
 
 function _renderHvdMatrix(wrap, datasets) {
   _renderHvdChecksPanel();
+  _renderHvdKpis();
   const dir = _hvdMxDir === 'asc' ? 1 : -1;
   const gf = (d, g) => _hvdGroupFails(d, g).length;
   const cmp = _hvdMxSort.startsWith('g_')
@@ -3389,6 +3399,11 @@ function _hvdFiltersIfToggled(key) {
     // "Compliant" means zero issues, so it can never match alongside any
     // issue-flag filter (and vice versa) -- AND-combining them would always
     // produce an empty result, so selecting one clears the other side.
+    // the headline boxes: "no EU findings" excludes every EU check and "with findings"; "spec-compliant" excludes the spec violations
+    if (key === 'eu_clean') [...next].forEach(k => { if (k.startsWith('eu_') && k !== 'eu_clean') next.delete(k); });
+    else if (key.startsWith('eu_')) next.delete('eu_clean');
+    if (key === 'spec_ok') ['non_conforming', 'legal_citation_issue', 'no_api_access', 'license_issue', 'publisher_mismatch'].forEach(k => next.delete(k));
+    else if (['non_conforming', 'legal_citation_issue', 'no_api_access', 'license_issue', 'publisher_mismatch'].includes(key)) next.delete('spec_ok');
     if (key === 'compliant') HVD_ISSUE_FILTER_KEYS.forEach(k => next.delete(k));
     else if (HVD_ISSUE_FILTER_KEYS.includes(key)) next.delete('compliant');
   }
@@ -3865,6 +3880,7 @@ function _renderHvdTable() {
   if (!(_hvdLastResult?.datasets || []).length) { wrap.innerHTML = ''; return; }
 
   const datasets = _hvdFilteredDatasets(_hvdActiveFilters);
+  if (_hvdUi === 'eu') { _renderHvdKpis(); _renderHvdChecksPanel(); }   // also when nothing matches, so the active box/check stays visible
   if (!datasets.length) {
     wrap.innerHTML = `<p class="text-muted small mb-0 mt-2">${esc(t('quality.hvd_filter_no_match'))}</p>`;
     return;
@@ -4003,6 +4019,7 @@ let _dcatSummaryCards = [];
 
 const DCAT_FILTER_PREDICATES = {
   non_conforming:   d => !d.conforms,
+  conforming:       d => !!d.conforms,
   vocabulary_issue: d => d.vocabulary_issue,
   structural_issue: d => d.structural_issue,
   data_service:     d => d.pkg_type === 'data-service',
@@ -4042,6 +4059,13 @@ function _byTypeLineHtml(s, withServiceNote = true) {
   return `<div class="mb-1 small fw-semibold">${parts.join(' &middot; ')}</div>${note}`;
 }
 
+// A headline number that is also a filter. key null = "everything" (clears the filters); `active` highlights it.
+function _kpiBox(n, label, cls, key, active, fn, clearFn) {
+  const click = key ? `${fn}('${key}')` : `${clearFn}()`;
+  return `<div class="border rounded-3 px-3 py-2 ${active ? 'border-primary bg-primary bg-opacity-10' : 'bg-body'}" style="cursor:pointer" role="button" onclick="${click}">
+    <div class="fs-4 fw-semibold ${cls}">${fmt(n)}</div><div class="small text-muted">${esc(label)}</div></div>`;
+}
+
 // Readable property name for a violation path (the EU lists them as dct:format, dcat:byteSize ...).
 const _NS_PREFIX = [['http://purl.org/dc/terms/', 'dct:'], ['http://www.w3.org/ns/dcat#', 'dcat:'], ['http://xmlns.com/foaf/0.1/', 'foaf:'], ['http://www.w3.org/2006/vcard/ns#', 'vcard:'],
   ['http://www.w3.org/2004/02/skos/core#', 'skos:'], ['http://spdx.org/rdf/terms#', 'spdx:'], ['http://data.europa.eu/r5r/', 'dcatap:'], ['http://www.w3.org/ns/adms#', 'adms:'],
@@ -4053,7 +4077,17 @@ function _propLabel(iri) {
 
 // The checks panel: the status filters (counts follow the other active filters) and the properties that fail, most datasets first -- the
 // same per-property view the EU's MQA gives for the catalogue, so the two read side by side.
+function _renderDcatKpis() {
+  const el = document.getElementById('dcatKpis'), s = _dcatLastResult && _dcatLastResult.summary;
+  if (!el || !s) return;
+  const f = _dcatActiveFilters;
+  el.innerHTML = _kpiBox(s.checked, t('quality.hvd_checked'), '', null, !f.size, 'toggleDcatCardFilter', 'clearDcatCardFilters') +
+    _kpiBox(s.conforms ?? 0, t('quality.dcat_kpi_ok'), 'text-success', 'conforming', f.has('conforming'), 'toggleDcatCardFilter', 'clearDcatCardFilters') +
+    _kpiBox((s.checked || 0) - (s.conforms || 0), t('quality.hvd_non_conforming'), 'text-danger', 'non_conforming', f.has('non_conforming'), 'toggleDcatCardFilter', 'clearDcatCardFilters');
+}
+
 function _renderDcatSummaryCards() {
+  _renderDcatKpis();
   const el = document.getElementById('dcatChecksPanel');
   if (!el || !_dcatLastResult) return;
   const item = (key, label, n) => `<a href="#" class="d-flex justify-content-between align-items-center gap-2 text-decoration-none small py-1 px-2 rounded ${_dcatActiveFilters.has(key) ? 'bg-primary bg-opacity-25' : ''}"
@@ -4072,7 +4106,11 @@ function _renderDcatSummaryCards() {
 
 function toggleDcatCardFilter(key) {
   if (_dcatActiveFilters.has(key)) _dcatActiveFilters.delete(key);
-  else _dcatActiveFilters.add(key);
+  else {
+    _dcatActiveFilters.add(key);
+    if (key === 'conforming') ['non_conforming', 'structural_issue', 'vocabulary_issue'].forEach(k => _dcatActiveFilters.delete(k));
+    else if (['non_conforming', 'structural_issue', 'vocabulary_issue'].includes(key)) _dcatActiveFilters.delete('conforming');
+  }
   _renderDcatSummaryCards();
   _renderDcatTable();
 }
@@ -4212,11 +4250,7 @@ function _renderDcatCheck(result) {
         <button type="button" class="btn btn-sm btn-link text-muted text-decoration-none" onclick="clearDcatCardFilters()"><i class="bi bi-x-circle me-1"></i>${esc(t('filters.clear'))}</button>
       </div>
       <div id="dcatEuSearchSlot" class="mb-3"></div>
-      <div class="d-flex flex-wrap gap-3 mb-2">
-        ${kpi(s.checked, t('quality.hvd_checked'), '')}
-        ${kpi(s.conforms ?? 0, t('quality.dcat_kpi_ok'), 'text-success')}
-        ${kpi((s.checked || 0) - (s.conforms || 0), t('quality.hvd_non_conforming'), 'text-danger')}
-      </div>
+      <div id="dcatKpis" class="d-flex flex-wrap gap-3 mb-2"></div>
       ${_byTypeLineHtml(s)}
       <details class="mb-2"><summary class="small fw-semibold" style="cursor:pointer"><i class="bi bi-list-check me-1"></i>${esc(t('quality.dcat_checks_panel'))}</summary>
         <div id="dcatChecksPanel" class="row g-3 mt-1"></div></details>
@@ -4574,6 +4608,7 @@ let _geodcatSummaryCards = [];
 
 const GEODCAT_FILTER_PREDICATES = {
   non_conforming: d => !d.conforms,
+  conforming:     d => !!d.conforms,
   data_service:   d => d.pkg_type === 'data-service',
 };
 
@@ -4598,7 +4633,17 @@ function _geodcatCardCount(key) {
 
 // Checks panel (same as DCAT-AP's): status filters and the failing properties. GeoDCAT-AP's stored result has no property totals, so they are
 // counted here from the rows' own `props` (present once the check has run since that field was added).
+function _renderGeoDcatKpis() {
+  const el = document.getElementById('geodcatKpis'), s = _geodcatLastResult && _geodcatLastResult.summary;
+  if (!el || !s) return;
+  const f = _geodcatActiveFilters;
+  el.innerHTML = _kpiBox(s.checked, t('quality.hvd_checked'), '', null, !f.size, 'toggleGeoDcatCardFilter', 'clearGeoDcatCardFilters') +
+    _kpiBox(s.conforms ?? 0, t('quality.dcat_kpi_ok'), 'text-success', 'conforming', f.has('conforming'), 'toggleGeoDcatCardFilter', 'clearGeoDcatCardFilters') +
+    _kpiBox((s.checked || 0) - (s.conforms || 0), t('quality.hvd_non_conforming'), 'text-danger', 'non_conforming', f.has('non_conforming'), 'toggleGeoDcatCardFilter', 'clearGeoDcatCardFilters');
+}
+
 function _renderGeoDcatSummaryCards() {
+  _renderGeoDcatKpis();
   const el = document.getElementById('geodcatChecksPanel');
   if (!el || !_geodcatLastResult) return;
   const item = (key, label, n) => `<a href="#" class="d-flex justify-content-between align-items-center gap-2 text-decoration-none small py-1 px-2 rounded ${_geodcatActiveFilters.has(key) ? 'bg-primary bg-opacity-25' : ''}"
@@ -4615,7 +4660,11 @@ function _renderGeoDcatSummaryCards() {
 
 function toggleGeoDcatCardFilter(key) {
   if (_geodcatActiveFilters.has(key)) _geodcatActiveFilters.delete(key);
-  else _geodcatActiveFilters.add(key);
+  else {
+    _geodcatActiveFilters.add(key);
+    if (key === 'conforming') _geodcatActiveFilters.delete('non_conforming');
+    else if (key === 'non_conforming') _geodcatActiveFilters.delete('conforming');
+  }
   _renderGeoDcatSummaryCards();
   _renderGeoDcatTable();
 }
@@ -4753,11 +4802,7 @@ function _renderGeoDcatCheck(result) {
         <button type="button" class="btn btn-sm btn-link text-muted text-decoration-none" onclick="clearGeoDcatCardFilters()"><i class="bi bi-x-circle me-1"></i>${esc(t('filters.clear'))}</button>
       </div>
       <div id="geodcatEuSearchSlot" class="mb-3"></div>
-      <div class="d-flex flex-wrap gap-3 mb-2">
-        ${kpi(s.checked, t('quality.hvd_checked'), '')}
-        ${kpi(s.conforms ?? 0, t('quality.dcat_kpi_ok'), 'text-success')}
-        ${kpi((s.checked || 0) - (s.conforms || 0), t('quality.hvd_non_conforming'), 'text-danger')}
-      </div>
+      <div id="geodcatKpis" class="d-flex flex-wrap gap-3 mb-2"></div>
       ${_byTypeLineHtml(s)}
       <details class="mb-2"><summary class="small fw-semibold" style="cursor:pointer"><i class="bi bi-list-check me-1"></i>${esc(t('quality.dcat_checks_panel'))}</summary>
         <div id="geodcatChecksPanel" class="row g-3 mt-1"></div></details>
