@@ -167,7 +167,7 @@ def test_the_one_off_tool_slims_an_old_blob_and_keeps_the_eu_totals(app):
 
 def test_the_dcat_and_geodcat_rows_fetch_their_details_when_expanded():
     src = (Path(__file__).parent.parent / "static" / "app.js").read_text(encoding="utf-8")
-    assert "_qualityDetailsCell(d, 'dcat')" in src and "_qualityDetailsCell(d, 'geodcat')" in src
+    assert "_qualityFindingsRow(d, 'dcat'" in src and "_qualityFindingsRow(d, 'geodcat'" in src
     assert "function _loadQualityDetails" in src and "-check/details?name=" in src
     rows = src[src.index("function _dcatRowHtml"):src.index("function _dcatColgroup")]
     assert "d.details.map" not in rows                      # the row template must not assume details are in the stored result
