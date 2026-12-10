@@ -3795,8 +3795,8 @@ def _hvd_finalize_datasets(checked: list) -> list:
     for r in checked:
         r["flagged"] = bool(
             r["legal_citation_issue"] or r["no_api_access"] or r["license_status"] == "non_open"
-            or not r["conforms"] or r["publisher_mismatch"]
-        )
+            or not r["conforms"]
+        )   # publisher_mismatch is only an advisory (our own heuristic, not a rule of the spec): it does not flag a dataset
     checked.sort(key=lambda r: (not r["flagged"], -r["violation_count"]))
     return checked
 

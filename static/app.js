@@ -307,6 +307,7 @@ const TRANSLATIONS = {
     'hvd_m.non_conforming': 'Violations', 'hvd_m.legal_citation_issue': 'Legal citation', 'hvd_m.no_api_access': 'API access', 'hvd_m.license_issue': 'Licence', 'hvd_m.publisher_mismatch': 'Publisher',
     'hvd_ui.spec_non_conforming': 'Violations of the DCAT-AP HVD 3.0.1 shapes', 'hvd_ui.spec_legal_citation_issue': 'Legal citation (applicableLegislation) missing or not an ELI IRI',
     'hvd_ui.spec_no_api_access': 'No data service (API access)', 'hvd_ui.spec_license_issue': 'Licence missing or not open', 'hvd_ui.spec_publisher_mismatch': 'Publisher differs from the CKAN organization',
+    'hvd_ui.advisory': 'Advisory (not counted)',
     'hvd_ui.spec_messages': 'Spec findings in detail', 'hvd_ui.checks_panel': 'All checks (click one to list the datasets that fail it)', 'hvd_ui.failing': '{n} failing check(s)', 'hvd_ui.all_fine': 'all fine',
     'hvd_ui.eu': 'EU tool view', 'hvd_ui.spec': 'Spec view (DCAT-AP HVD 3.0.1)', 'hvd_ui.check': 'Check', 'hvd_ui.all_checks': 'All checks',
     'hvd_ui.kpi_clean': 'No EU-tool findings', 'hvd_ui.kpi_findings': 'With EU-tool findings', 'hvd_ui.kpi_spec': 'Compliant with the spec',
@@ -1063,6 +1064,7 @@ const TRANSLATIONS = {
     'hvd_m.non_conforming': 'Παραβιάσεις', 'hvd_m.legal_citation_issue': 'Νομική αναφορά', 'hvd_m.no_api_access': 'Πρόσβαση API', 'hvd_m.license_issue': 'Άδεια', 'hvd_m.publisher_mismatch': 'Εκδότης',
     'hvd_ui.spec_non_conforming': 'Παραβιάσεις των shapes DCAT-AP HVD 3.0.1', 'hvd_ui.spec_legal_citation_issue': 'Η νομική αναφορά (applicableLegislation) λείπει ή δεν είναι ELI IRI',
     'hvd_ui.spec_no_api_access': 'Χωρίς υπηρεσία δεδομένων (πρόσβαση API)', 'hvd_ui.spec_license_issue': 'Η άδεια λείπει ή δεν είναι ανοιχτή', 'hvd_ui.spec_publisher_mismatch': 'Ο εκδότης διαφέρει από τον οργανισμό στο CKAN',
+    'hvd_ui.advisory': 'Συμβουλή (δεν προσμετράται)',
     'hvd_ui.spec_messages': 'Αναλυτικά ευρήματα προδιαγραφής', 'hvd_ui.checks_panel': 'Όλοι οι έλεγχοι (κλικ για να δείτε τα σύνολα που αποτυγχάνουν)', 'hvd_ui.failing': '{n} έλεγχος(-οι) αποτυγχάνει(-ουν)', 'hvd_ui.all_fine': 'όλα εντάξει',
     'hvd_ui.eu': 'Προβολή εργαλείου ΕΕ', 'hvd_ui.spec': 'Προβολή προδιαγραφής (DCAT-AP HVD 3.0.1)', 'hvd_ui.check': 'Έλεγχος', 'hvd_ui.all_checks': 'Όλοι οι έλεγχοι',
     'hvd_ui.kpi_clean': 'Χωρίς ευρήματα εργαλείου ΕΕ', 'hvd_ui.kpi_findings': 'Με ευρήματα εργαλείου ΕΕ', 'hvd_ui.kpi_spec': 'Συμμορφούμενα με την προδιαγραφή',
@@ -3280,8 +3282,7 @@ const HVD_SPEC_COLS = [
   ['legal_citation_issue', d => d.legal_citation_issue ? 1 : 0],
   ['no_api_access',        d => d.no_api_access ? 1 : 0],
   ['license_issue',        d => d.license_status && d.license_status !== 'open' ? 1 : 0],
-  ['publisher_mismatch',   d => d.publisher_mismatch ? 1 : 0],
-];
+];   // publisher_mismatch is an advisory (our own heuristic, not a spec rule): shown as a note in the row, never counted as a failure
 HVD_FILTER_PREDICATES['eu_clean']    = d => _hvdMxFails(d) === 0;
 HVD_FILTER_PREDICATES['eu_findings'] = d => _hvdMxFails(d) > 0;
 HVD_FILTER_PREDICATES['spec_ok']     = d => !!d.conforms;
@@ -3429,6 +3430,8 @@ function _renderHvdMatrix(wrap, datasets) {
           const m = qMsg(v.message), short = m.length > 220 ? m.slice(0, 220) + '…' : m;
           return `<li class="${v.severity === 'violation' ? 'text-danger' : 'text-warning'}" title="${esc(m)}">${esc(short)}${v.count > 1 ? ` ×${v.count}` : ''}</li>`;
         }).join('')}</ul></details>` : '';
+  const advisory = d => d.publisher_mismatch
+    ? `<div class="small text-muted mt-2"><i class="bi bi-info-circle me-1"></i><strong>${esc(t('hvd_ui.advisory'))}:</strong> ${esc(t('quality.hvd_publisher_mismatch_hint').replace('{org}', d.org_title || ''))}</div>` : '';
   const rowsHtml = shown.map(d => `
       <tr data-name="${esc(d.name)}" style="cursor:pointer" onclick="this.nextElementSibling.classList.toggle('d-none');this.querySelector('.bi').classList.toggle('bi-chevron-down');this.querySelector('.bi').classList.toggle('bi-chevron-up')">
         <td><a href="#" onclick="event.stopPropagation();openDatasetPanel('${esc(d.name)}');return false;" class="text-decoration-none">${esc(d.title)}</a>
@@ -3437,7 +3440,7 @@ function _renderHvdMatrix(wrap, datasets) {
         ${HVD_GROUPS.map(g => pill(d, g)).join('')}
         <td class="text-muted" style="width:28px"><i class="bi bi-chevron-down"></i></td>
       </tr>
-      <tr class="d-none"><td colspan="7" class="bg-body-tertiary">${_recheckBtnHtml('hvd', d.name)}<div class="row g-3 py-1">${HVD_GROUPS.map(g => detailCol(d, g)).join('')}</div>${specMsgs(d)}</td></tr>`).join('');
+      <tr class="d-none"><td colspan="7" class="bg-body-tertiary">${_recheckBtnHtml('hvd', d.name)}<div class="row g-3 py-1">${HVD_GROUPS.map(g => detailCol(d, g)).join('')}</div>${specMsgs(d)}${advisory(d)}</td></tr>`).join('');
   const more = sorted.length > shown.length
     ? `<div class="text-center mt-2"><button class="btn btn-sm btn-outline-secondary" onclick="showMoreHvdMatrix()">${esc(t('hvd_ui.show_more').replace('{n}', fmt(sorted.length - shown.length)))}</button></div>` : '';
   wrap.innerHTML = `
@@ -4125,7 +4128,7 @@ function _byTypeLineHtml(s, withServiceNote = true) {
 // ── Who can fix a finding ── Some findings are caused by how the PORTAL exports the data (the contractor list in CLAUDE.md), not by what the
 // organization entered in the dataset form. Those are shown grey with a "portal" tag so an owner can see what is theirs to fix.
 const HVD_PORTAL_EU = new Set(['dataset_no_granular_category', 'api_no_granular_category', 'api_no_endpoint_description', 'api_no_en_title']);
-const HVD_ORG_SPEC = ['no_api_access', 'license_issue', 'publisher_mismatch'];
+const HVD_ORG_SPEC = ['no_api_access', 'license_issue'];
 const PORTAL_PROP_LOCAL = new Set(['format', 'byteSize', 'mediaType', 'applicableLegislation', 'identifier', 'language', 'algorithm', 'checksumValue', 'checksum']);
 const _isPortalProp = iri => PORTAL_PROP_LOCAL.has(String(iri || '').split(/[#/]/).pop());
 function _portalTagHtml() {
