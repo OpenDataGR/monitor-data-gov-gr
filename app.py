@@ -2066,7 +2066,10 @@ def _diavgeia_id_for_org(org: dict):
     return None
 
 
-def _refresh_org_diavgeia(slug: str):
+_DIAVGEIA_ORG_MIN_S = 300      # a manual refresh of one organization at most every 5 minutes
+
+
+def _refresh_org_diavgeia(slug: str, force: bool = False):
     """Look ONE organization up on Diavgeia now (called when its card opens). Answers
     from the org's stored result while it is under 24 h old; one lookup per organization
     at a time. -> (decisions, matched, refreshed)."""
@@ -2075,7 +2078,7 @@ def _refresh_org_diavgeia(slug: str):
     if org is None:
         return [], False, False
     now = time.time()
-    if now - (org.get("diavgeia_checked") or 0) < _DIAVGEIA_ORG_TTL_S:
+    if now - (org.get("diavgeia_checked") or 0) < (_DIAVGEIA_ORG_MIN_S if force else _DIAVGEIA_ORG_TTL_S):
         return org.get("diavgeia") or [], True, False
     with _diavgeia_org_busy_lock:
         if slug in _diavgeia_org_busy:
@@ -5931,11 +5934,13 @@ def organization_diavgeia_refresh(org_name):
     if not _org_in_scope(org_name):
         return jsonify({"error": "Forbidden"}), 403
     try:
-        items, matched, refreshed = _refresh_org_diavgeia(org_name)
+        items, matched, refreshed = _refresh_org_diavgeia(org_name, force=True)
     except Exception as exc:
         app.logger.warning("Diavgeia lookup for %s failed: %s", org_name, exc)
         return jsonify({"error": "Diavgeia unavailable"}), 503
-    return jsonify({"diavgeia": items, "matched": matched, "refreshed": refreshed})
+    cached = next((o for o in (_orgs_cache.get("data") or []) if o.get("name") == org_name), None) or {}
+    return jsonify({"diavgeia": items, "matched": matched, "refreshed": refreshed,
+                    "checked": cached.get("diavgeia_checked")})
 
 
 @app.route("/api/organizations/<org_name>")
@@ -6014,6 +6019,8 @@ def organization_detail(org_name):
     _cached = next((o for o in (_orgs_cache.get("data") or []) if o.get("name") == org_name), None) or {}
     result["decisions"] = _cached.get("decisions") or []
     result["diavgeia"] = _cached.get("diavgeia") or []
+    result["diavgeia_checked"] = _cached.get("diavgeia_checked")
+    result["diavgeia_matched"] = bool(_diavgeia_id_for_org(_cached)) if _cached else False
 
     # Members — requires auth; silently skipped if token absent or API fails
     if config.TOKEN:

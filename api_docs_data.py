@@ -169,7 +169,7 @@ ROUTES = {
         {"methods": ["GET"], "path": "/api/organizations/<org_name>",
          "desc": "Org detail: metadata, 6 most-recent datasets, data-availability decisions (decisions = portal, diavgeia = Diavgeia), members, communications summary."},
         {"methods": ["POST"], "path": "/api/organizations/<org_name>/diavgeia-refresh",
-         "desc": "Looks one organization up on Diavgeia (called when its card opens; its Diavgeia id is matched by name). Answers from the stored result while it is under 24 h old, otherwise queries Diavgeia (six-month windows, 4 at a time) and stores the result. Returns {diavgeia, matched, refreshed}; 503 if Diavgeia is unreachable. In scope for org-scoped users (own organizations only)."},
+         "desc": "Looks one organization up on Diavgeia (the card's Refresh button; its Diavgeia id is matched by name). Answers from the stored result if it was checked less than 5 min ago, otherwise queries Diavgeia (six-month windows, 4 at a time) and stores the result. Returns {diavgeia, matched, refreshed, checked}; 503 if Diavgeia is unreachable. In scope for org-scoped users (own organizations only)."},
         {"methods": ["GET"], "path": "/api/public-orgs",
          "desc": "Cached list of Greek public-sector orgs from HRMS, for org-picker dropdowns."},
     ],

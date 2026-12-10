@@ -431,6 +431,11 @@ const TRANSLATIONS = {
     'org_detail.decisions_none': 'No decision found for this organization yet.',
     'org_detail.decisions_more': 'Show {n} more',
     'org_detail.decisions_checking': 'Checking Diavgeia…',
+    'org_detail.decisions_refresh': 'Refresh',
+    'org_detail.decisions_checked': 'Diavgeia last checked:',
+    'org_detail.decisions_never_checked': 'Diavgeia not checked yet. Refresh to look this organization up.',
+    'org_detail.decisions_nomatch': 'This organization was not found on Diavgeia by name.',
+    'org_detail.decisions_unavailable': 'Diavgeia is not reachable right now.',
     'org_detail.decisions_diavgeia_hint': 'Matched to this organization by its name; a decision filed under a differently written name is not shown.',
     'orgs.col_status': 'Status',
     'orgs.as': 'as',
@@ -1200,6 +1205,11 @@ const TRANSLATIONS = {
     'org_detail.decisions_none': 'Δεν βρέθηκε ακόμη απόφαση για τον φορέα.',
     'org_detail.decisions_more': 'Εμφάνιση {n} ακόμη',
     'org_detail.decisions_checking': 'Έλεγχος στη Διαύγεια…',
+    'org_detail.decisions_refresh': 'Ανανέωση',
+    'org_detail.decisions_checked': 'Τελευταίος έλεγχος στη Διαύγεια:',
+    'org_detail.decisions_never_checked': 'Δεν έχει γίνει έλεγχος στη Διαύγεια. Πατήστε Ανανέωση για αναζήτηση του φορέα.',
+    'org_detail.decisions_nomatch': 'Ο φορέας δεν βρέθηκε στη Διαύγεια με βάση το όνομά του.',
+    'org_detail.decisions_unavailable': 'Η Διαύγεια δεν είναι διαθέσιμη αυτή τη στιγμή.',
     'org_detail.decisions_diavgeia_hint': 'Η αντιστοίχιση στον φορέα γίνεται με το όνομά του· απόφαση που έχει αναρτηθεί με διαφορετική γραφή του ονόματος δεν εμφανίζεται.',
     'orgs.col_status': 'Κατάσταση',
     'orgs.as': 'ως',
@@ -8750,7 +8760,7 @@ function openOrgPanel(name) {
   _orgPanel.show();
   fetch(API_BASE + 'api/organizations/' + encodeURIComponent(name))
     .then(r => r.ok ? r.json() : r.json().then(d => Promise.reject(d.error || r.status)))
-    .then(data => { renderOrgPanel(data); _refreshOrgDiavgeia(name, data); })
+    .then(data => renderOrgPanel(data))
     .catch(err => {
       document.getElementById('orgDetailBody').innerHTML =
         `<div class="alert alert-danger mb-0">${t('traffic.failed')}: ${err}</div>`;
@@ -9791,7 +9801,15 @@ function _decList(rows, key) {
 }
 function _orgDecisionsHtml(data, checking) {
   const portal = data.decisions || [], diav = data.diavgeia || [];
-  const head = `<h6 class="fw-semibold mt-4 mb-2"><i class="bi bi-file-earmark-text me-1 text-primary"></i>${t('org_detail.decisions')}</h6>`;
+  const stamp = data.diavgeia_checked
+    ? `${t('org_detail.decisions_checked')} ${new Date(data.diavgeia_checked * 1000).toLocaleString('el-GR')}`
+    : t('org_detail.decisions_never_checked');
+  const btn = checking
+    ? ''
+    : `<button type="button" class="btn btn-sm btn-outline-secondary" onclick="_refreshOrgDiavgeia('${esc(data.org.name)}')"
+         title="${stamp}"><i class="bi bi-arrow-clockwise me-1"></i>${t('org_detail.decisions_refresh')}</button>`;
+  const head = `<div class="d-flex justify-content-between align-items-center mt-4 mb-2 gap-2">
+      <h6 class="fw-semibold mb-0"><i class="bi bi-file-earmark-text me-1 text-primary"></i>${t('org_detail.decisions')}</h6>${btn}</div>`;
   let body = '';
   if (portal.length) {
     body += `<div class="small text-muted">${t('org_detail.decisions_portal')}</div>`
@@ -9810,17 +9828,27 @@ function _orgDecisionsHtml(data, checking) {
   }
   return head + body;
 }
-// Ask the server to look this organization up on Diavgeia (it answers from its
-// own 24 h cache when it can), then redraw just the decisions block.
-function _refreshOrgDiavgeia(name, data) {
+// Refresh button: look this organization up on Diavgeia now (the server allows one
+// lookup per organization every 5 minutes), then redraw just the decisions block.
+let _orgPanelData = null;
+function _refreshOrgDiavgeia(name) {
+  const data = _orgPanelData;
   const box = () => { const b = document.getElementById('orgDecisionsBox'); return b && b.dataset.org === name ? b : null; };
+  if (!data || !box()) return;
+  box().innerHTML = _orgDecisionsHtml(data, true);
   fetch(API_BASE + 'api/organizations/' + encodeURIComponent(name) + '/diavgeia-refresh', { method: 'POST' })
     .then(r => r.ok ? r.json() : Promise.reject(r.status))
-    .then(res => { data.diavgeia = res.diavgeia || []; if (box()) box().innerHTML = _orgDecisionsHtml(data, false); })
-    .catch(() => { if (box()) box().innerHTML = _orgDecisionsHtml(data, false); });
+    .then(res => {
+      data.diavgeia = res.diavgeia || [];
+      data.diavgeia_checked = res.checked || data.diavgeia_checked;
+      if (res.matched === false) showToast(t('org_detail.decisions'), t('org_detail.decisions_nomatch'));
+    })
+    .catch(() => showToast(t('org_detail.decisions'), t('org_detail.decisions_unavailable')))
+    .finally(() => { if (box()) box().innerHTML = _orgDecisionsHtml(data, false); });
 }
 
 function renderOrgPanel(data) {
+  _orgPanelData = data;
   const org = data.org;
   document.getElementById('orgDetailTitle').textContent = org.title;
   const orgIdLink = document.getElementById('orgDetailIdLink');
@@ -9842,7 +9870,7 @@ function renderOrgPanel(data) {
        </div>`
     : '';
 
-  const decisionsHtml = `<div id="orgDecisionsBox" data-org="${esc(org.name)}">${_orgDecisionsHtml(data, true)}</div>`;
+  const decisionsHtml = `<div id="orgDecisionsBox" data-org="${esc(org.name)}">${_orgDecisionsHtml(data, false)}</div>`;
 
   const datasets = data.recent_datasets || [];
   const datasetsHtml = datasets.length

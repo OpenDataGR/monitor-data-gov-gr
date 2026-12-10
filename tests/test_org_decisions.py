@@ -107,3 +107,15 @@ def test_org_refresh_without_a_diavgeia_match(monkeypatch):
     monkeypatch.setattr(appmod, "_diavgeia_index", {"fetched": 0.0, "by_label": {}, "label_of": {}})
     items, matched, refreshed = appmod._refresh_org_diavgeia("dimos-x")
     assert (items, matched, refreshed) == ([], False, False)
+
+
+def test_manual_refresh_respects_a_five_minute_floor(monkeypatch):
+    import time
+    _seed_org(monkeypatch, diavgeia_id="42", diavgeia=[{"ada": "OLD"}], diavgeia_checked=time.time() - 60)
+    monkeypatch.setattr(appmod, "_diavgeia_data_decisions", lambda **k: (_ for _ in ()).throw(AssertionError("too soon")))
+    assert appmod._refresh_org_diavgeia("dimos-x", force=True)[2] is False       # 1 min ago: answered from the store
+    monkeypatch.setattr(appmod, "_diavgeia_org_label", lambda i: "X")
+    monkeypatch.setattr(appmod, "_diavgeia_data_decisions", lambda **k: [{"ada": "NEW", "issued": 1}])
+    _seed_org(monkeypatch, diavgeia_id="42", diavgeia_checked=time.time() - 600)
+    items, _m, refreshed = appmod._refresh_org_diavgeia("dimos-x", force=True)
+    assert refreshed and items[0]["ada"] == "NEW"
