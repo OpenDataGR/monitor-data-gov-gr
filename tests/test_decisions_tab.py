@@ -44,7 +44,7 @@ def test_matching_exact_probable_missing():
     do.match_rows(rows, pub)
     assert [r["status"] for r in rows] == ["published", "probable", "missing", "published", "published"]
     assert rows[0]["match"]["name"] == "a" and rows[1]["match"]["name"] == "b"
-    assert do.count_statuses(rows) == {"listed": 5, "published": 3, "probable": 1, "missing": 1}
+    assert do.count_statuses(rows) == {"listed": 5, "published": 3, "probable": 1, "missing": 1, "non_open": 0, "unknown": 0}
 
 
 # ---- the build, with a faked portal ------------------------------------------------------
@@ -149,3 +149,74 @@ def test_a_title_listed_twice_is_one_dataset_with_one_verdict():
     do.match_rows(rows, pub)
     assert [r["status"] for r in rows] == ["published", "published", "missing", "missing"]
     assert rows[1]["match"]["name"] == "a" and rows[1]["duplicate"] and "duplicate" not in rows[0]
+
+
+# ---- only OPEN datasets are compared -------------------------------------------------------
+@pytest.mark.parametrize("text,expected", [
+    ("CC BY 4.0", "open"), ("ccby4", "open"), ("CC0", "open"), ("ΝΑΙ", "open"), ("Ανοικτή CC BY 4.0", "open"),
+    ("CC BY 4.0 ΥΠΟ ΠΡΟΫΠΟΘΕΣΕΙΣ ΥΠΟ ΕΓΚΡΙΣΗ", "open"), ("ΕΛΕΥΘΕΡΟ ΠΡΟΣ ΧΡΗΣΗ", "open"),
+    ("ΜΗ ΑΝΟΙΚΤΗ ΔΙΑΘΕΣΗ - ΠΕΡΙΕΧΕΙ ΠΡΟΣΩΠΙΚΑ ΔΕΔΟΜΕΝΑ", "non_open"), ("mη ανοικτή διάθεση", "non_open"),
+    ("ΟΧΙ", "non_open"), ("ΜΗ", "non_open"), ("ΔΙΑΘΕΣΗ ΚΑΤΟΠΙΝ ΑΙΤΗΣΗΣ ΕΛΕΓΧΟΥ", "non_open"),
+    ("CC PDM 1.0 - ΚΑΤΟΠΙΝ ΑΙΤΗΣΗΣ (ΑΤΕΛΩΣ)", "non_open"),         # on request wins over a CC mention
+    ("ΔΙΑΘΕΣΗ ΜΕ ΕΙΔΙΚΟΥΣ ΟΡΟΥΣ ΧΟΡΗΓΗΣΗΣ", "non_open"), ("Δεν διατίθενται καθώς εμπεριέχουν δεδομένα", "non_open"),
+    ("", "unknown"), ("ΦΕΚ", "unknown"),
+])
+def test_openness_from_the_wording(text, expected):
+    assert do.classify_openness(text) == expected
+
+
+def test_non_open_and_unspecified_rows_are_not_compared_or_counted():
+    pub = [{"name": "a", "title": "Ανοικτό σύνολο"}, {"name": "b", "title": "Προσωπικά στοιχεία"}]
+    kind, rows = do.parse_listing(
+        [{"id": "Titlos"}, {"id": "Adeia"}],
+        [{"Titlos": "Ανοικτό σύνολο", "Adeia": "CC BY 4.0"},
+         {"Titlos": "Προσωπικά στοιχεία", "Adeia": "ΜΗ ΑΝΟΙΚΤΗ ΔΙΑΘΕΣΗ - προσωπικά δεδομένα"},   # published anyway: still not compared
+         {"Titlos": "Χωρίς άδεια", "Adeia": ""},
+         {"Titlos": "Άλλο ανοικτό", "Adeia": "CC0"}])
+    do.match_rows(rows, pub)
+    assert [r["status"] for r in rows] == ["published", "non_open", "unknown", "missing"]
+    assert "match" not in rows[1]
+    assert do.count_statuses(rows) == {"listed": 2, "published": 1, "probable": 0, "missing": 1, "non_open": 1, "unknown": 1}
+
+
+def test_availability_column_counts_too():
+    kind, rows = do.parse_listing([{"id": "TITLOS"}, {"id": "PERIGRAPhE"}, {"id": "ANOIKTE DIAThESE"}],
+                                  [{"TITLOS": "Χ", "ANOIKTE DIAThESE": "ΝΑΙ"}, {"TITLOS": "Ψ", "ANOIKTE DIAThESE": "ΟΧΙ"}])
+    assert kind == "available" and [r["openness"] for r in rows] == ["open", "non_open"]
+
+
+# ---- Excel export ---------------------------------------------------------------------------
+def test_excel_export_lists_status_and_filters():
+    import io
+    from openpyxl import load_workbook
+    dec = {"title": "Απόφαση", "tables": [{"kind": "available", "rows": [
+        {"title": "Α", "status": "published", "match": {"name": "a", "title": "Α"}, "license": "CC BY"},
+        {"title": "Β", "status": "missing", "license": "CC0"},
+        {"title": "Β", "status": "missing", "duplicate": True},               # a copy: appears once
+        {"title": "Γ", "status": "non_open", "license": "ΜΗ ΑΝΟΙΚΤΗ"}]}]}
+    wb = load_workbook(io.BytesIO(do.build_workbook("Φορέας", [dec])))
+    assert wb.sheetnames == ["Summary", "Datasets"]
+    rows = list(wb["Datasets"].iter_rows(min_row=2, values_only=True))
+    assert [r[1] for r in rows] == ["Α", "Β", "Γ"] and rows[0][8] == "Published" and rows[0][11].endswith("/dataset/a")
+    only = load_workbook(io.BytesIO(do.build_workbook("Φορέας", [dec], {"missing"})))
+    assert [r[1] for r in only["Datasets"].iter_rows(min_row=2, values_only=True)] == ["Β"]
+    summary = {r[0]: r[1] for r in wb["Summary"].iter_rows(values_only=True)}
+    assert summary["Open datasets compared / Ανοικτά σύνολα που συγκρίνονται"] == 2
+
+
+def test_export_route_scopes_and_zips(app, seeded, monkeypatch):
+    import io, zipfile
+    monkeypatch.setattr(appmod.limiter, "enabled", False)
+    appmod._decisions_cache["data"]["decisions"][0]["tables"] = [{"kind": "available", "rows": [{"title": "Α", "status": "missing"}]}]
+    scoped = User(email="s2@x.gr", org_scoped=True, ckan_orgs=json.dumps(["org-a"]), allowed_tabs=appmod._ORG_SCOPED_TABS)
+    admin = User(email="a2@x.gr", is_admin=True, is_superadmin=True)
+    db.session.add_all([scoped, admin]); db.session.commit()
+    c = app.test_client(); _login(c, admin)
+    r = c.get("/api/decisions/export?org=org-a")
+    assert r.status_code == 200 and r.mimetype.endswith("spreadsheetml.sheet")
+    z = zipfile.ZipFile(io.BytesIO(c.get("/api/decisions/export").data))
+    assert sorted(z.namelist()) == ["decisions_org-a.xlsx", "decisions_org-b.xlsx"]
+    c2 = app.test_client(); _login(c2, scoped)
+    assert c2.get("/api/decisions/export?org=org-b").status_code == 404
+    z2 = zipfile.ZipFile(io.BytesIO(c2.get("/api/decisions/export").data))
+    assert z2.namelist() == ["decisions_org-a.xlsx"]

@@ -2253,7 +2253,7 @@ def _decisions_for_viewer() -> dict:
                 "diavgeia": len(o.get("diavgeia") or [])}
                for o in orgs if o["name"] not in have]
     slim = [{k: v for k, v in d.items() if k != "tables"} for d in decs]
-    tot = {k: sum(d.get(k, 0) for d in decs) for k in ("listed", "published", "probable", "missing")}
+    tot = {k: sum(d.get(k, 0) for d in decs) for k in ("listed", "published", "probable", "missing", "non_open", "unknown")}
     return {
         "decisions": slim, "diavgeia": diav, "without": without,
         "summary": {"decisions": len(decs), "orgs_with": len(have), "orgs_total": len(orgs),
@@ -2267,6 +2267,38 @@ def _decisions_for_viewer() -> dict:
 def decisions_list():
     _ensure_decisions_overview()
     return jsonify(_decisions_for_viewer())
+
+
+def _safe_filename(s: str) -> str:
+    return re.sub(r'[\\/:*?"<>|\s]+', "_", str(s or "")).strip("_")[:80] or "org"
+
+
+@app.route("/api/decisions/export")
+def decisions_export():
+    """Excel per organization: ?org=<slug> (one file) or no org (a ZIP, one file per organization
+    in the viewer's scope). ?status=missing,probable limits the Datasets sheet."""
+    decs = [d for d in (_decisions_cache.get("data") or {}).get("decisions", []) if _org_in_scope(d.get("org"))]
+    if not decs:
+        return jsonify({"error": "Nothing to export yet"}), 404
+    statuses = {x for x in (freq.args.get("status") or "").split(",") if x in ("published", "probable", "missing", "non_open", "unknown")} or None
+    by_org: dict = {}
+    for d in decs:
+        by_org.setdefault(d["org"], []).append(d)
+    org = freq.args.get("org")
+    if org:
+        if org not in by_org:
+            return jsonify({"error": "Not found"}), 404
+        data = decisions_overview.build_workbook(by_org[org][0].get("org_title") or org, by_org[org], statuses)
+        return send_file(io.BytesIO(data), as_attachment=True, download_name=f"decisions_{_safe_filename(org)}.xlsx",
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for slug, lst in sorted(by_org.items()):
+            z.writestr(f"decisions_{_safe_filename(slug)}.xlsx",
+                       decisions_overview.build_workbook(lst[0].get("org_title") or slug, lst, statuses))
+    buf.seek(0)
+    return send_file(buf, as_attachment=True, download_name="decisions_per_organization.zip", mimetype="application/zip")
 
 
 @app.route("/api/decisions/<name>")

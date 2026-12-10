@@ -1318,6 +1318,9 @@
         </div>
         <div class="d-flex align-items-center gap-2">
           <span class="text-muted small" id="decUpdated"></span>
+          <a class="btn btn-sm btn-outline-success" id="decExportAll" href="api/decisions/export" download>
+            <i class="bi bi-file-earmark-excel me-1"></i><span data-i18n="dec.export_all">Excel per organization (ZIP)</span>
+          </a>
           <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="decRefreshBtn" onclick="refreshDecisions()">
             <i class="bi bi-arrow-clockwise me-1"></i><span data-i18n="dec.refresh">Refresh</span>
           </button>

@@ -421,6 +421,9 @@ const TRANSLATIONS = {
     'orgs.col_updated': 'Last Updated',
     'orgs.col_contacts': 'Contacts',
     'dec.title': 'Data availability decisions',
+    'dec.export_all': 'Excel per organization (ZIP)',
+    'dec.export_org': 'Excel',
+    'dec.export_missing': 'Excel: not found only',
     'dec.subtitle': 'Each decision lists the datasets an organization commits to publish. They are matched here to what it has actually published.',
     'dec.refresh': 'Refresh',
     'dec.building': 'Reading the decisions and matching their datasets... this takes about a minute the first time.',
@@ -449,6 +452,11 @@ const TRANSLATIONS = {
     'dec.status_probable': 'Probable',
     'dec.status_missing': 'Not found',
     'dec.status_withheld': 'Withheld',
+    'dec.status_non_open': 'Not open',
+    'dec.status_unknown': 'Unspecified',
+    'dec.open_note': 'Only datasets a decision marks as open are compared with the portal. Not open ones (personal data, on request, special terms...) and ones with no licence wording are shown but left out of the percentages.',
+    'dec.card_open': 'Open datasets listed',
+    'dec.card_not_open': '{n} not open, {u} unspecified',
     'dec.legend_note': 'A dataset counts as published when its title matches one of the organization datasets on the portal. Probable = a very similar title (not counted).',
     'dec.files': 'Files',
     'dec.table_available': 'Datasets the organization makes available',
@@ -1243,6 +1251,9 @@ const TRANSLATIONS = {
     'orgs.col_updated': 'Τελευταία Ενημέρωση',
     'orgs.col_contacts': 'Επαφές',
     'dec.title': 'Αποφάσεις διάθεσης δεδομένων',
+    'dec.export_all': 'Excel ανά φορέα (ZIP)',
+    'dec.export_org': 'Excel',
+    'dec.export_missing': 'Excel: μόνο όσα δεν βρέθηκαν',
     'dec.subtitle': 'Κάθε απόφαση απαριθμεί τα σύνολα δεδομένων που δεσμεύεται να δημοσιεύσει ο φορέας. Εδώ αντιστοιχίζονται με όσα έχει πράγματι δημοσιεύσει.',
     'dec.refresh': 'Ανανέωση',
     'dec.building': 'Ανάγνωση των αποφάσεων και αντιστοίχιση των συνόλων δεδομένων... την πρώτη φορά διαρκεί περίπου ένα λεπτό.',
@@ -1271,6 +1282,11 @@ const TRANSLATIONS = {
     'dec.status_probable': 'Πιθανό',
     'dec.status_missing': 'Δεν βρέθηκε',
     'dec.status_withheld': 'Δεν διατίθεται',
+    'dec.status_non_open': 'Μη ανοικτό',
+    'dec.status_unknown': 'Μη προσδιορισμένο',
+    'dec.open_note': 'Συγκρίνονται με την πύλη μόνο τα σύνολα που η απόφαση δηλώνει ως ανοικτά. Τα μη ανοικτά (προσωπικά δεδομένα, κατόπιν αιτήματος, ειδικοί όροι...) και όσα δεν έχουν σαφή άδεια εμφανίζονται αλλά δεν μετρούν στα ποσοστά.',
+    'dec.card_open': 'Ανοικτά σύνολα που αναφέρονται',
+    'dec.card_not_open': '{n} μη ανοικτά, {u} μη προσδιορισμένα',
     'dec.legend_note': 'Ένα σύνολο θεωρείται δημοσιευμένο όταν ο τίτλος του ταυτίζεται με σύνολο του φορέα στην πύλη. Πιθανό = πολύ παρόμοιος τίτλος (δεν προσμετράται).',
     'dec.files': 'Αρχεία',
     'dec.table_available': 'Σύνολα που διαθέτει ο φορέας',
@@ -5688,7 +5704,7 @@ function _decCardsHtml(sm) {
       <div class="fs-3 fw-bold">${fmt(value)}</div><div class="small text-muted">${sub || '&nbsp;'}</div></div></div></div>`;
   return card('bi-file-earmark-text', t('dec.card_decisions'), sm.decisions, t('dec.card_csv').replace('{n}', sm.with_csv))
     + card('bi-building', t('dec.card_orgs'), sm.orgs_with, t('dec.card_of').replace('{n}', fmt(sm.orgs_total)))
-    + card('bi-list-check', t('dec.card_listed'), sm.listed, '')
+    + card('bi-list-check', t('dec.card_open'), sm.listed, t('dec.card_not_open').replace('{n}', fmt(sm.non_open || 0)).replace('{u}', fmt(sm.unknown || 0)))
     + card('bi-check2-circle', t('dec.card_published'), sm.published,
         `${_decPct(sm.published, sm.listed)}% ${sm.probable ? t('dec.card_probable').replace('{n}', sm.probable) : ''}`);
 }
@@ -5735,7 +5751,7 @@ function renderDecisions() {
           <td class="text-end fw-bold">${d.listed || ''}</td>
           <td style="min-width:260px">${_decBarHtml(d)}</td></tr>`).join('') || `<tr><td colspan="5" class="text-muted text-center py-3">${t('dec.empty')}</td></tr>`}
       </tbody></table>
-      <div class="small text-muted p-2">${t('dec.legend_note')}</div>`;
+      <div class="small text-muted p-2">${t('dec.legend_note')} ${t('dec.open_note')}</div>`;
   } else if (_decMode === 'without') {
     const rows = _decData.without.filter(o => !q || _ns(o.org_title).includes(q)).sort((a, b) => b.package_count - a.package_count);
     html = `<table class="table table-hover align-middle mb-0"><thead><tr><th>${t('dec.col_org')}</th>
@@ -5780,7 +5796,8 @@ async function openDecision(name) {
 
 function _decStatusBadge(r) {
   const label = t('dec.status_' + r.status);
-  const col = { published: 'bg-success', probable: 'bg-warning text-dark', missing: 'bg-secondary', withheld: 'bg-dark' }[r.status] || 'bg-secondary';
+  const col = { published: 'bg-success', probable: 'bg-warning text-dark', missing: 'bg-danger', withheld: 'bg-dark',
+                non_open: 'bg-light text-dark border', unknown: 'bg-light text-muted border' }[r.status] || 'bg-secondary';
   const link = r.match
     ? ` <a href="#" class="small text-decoration-none" onclick="openDatasetPanel('${esc(r.match.name)}');return false;" title="${esc(r.match.title)}"><i class="bi bi-box-arrow-up-right"></i></a>` : '';
   return `<span class="badge ${col}">${label}</span>${link}`;
@@ -5793,8 +5810,8 @@ function renderDecisionModal() {
     · ${t('dec.published_total').replace('{n}', fmt(d.published_total))}`;
   const q = _ns((document.getElementById('decRowSearch') || {}).value || '');
   const files = (d.files || []).map(f => `<a href="${esc(f.url)}" target="_blank" rel="noopener" class="badge bg-secondary text-decoration-none me-1">${esc(f.format || '?')} · ${esc((f.name || '').slice(0, 40))}</a>`).join('');
-  const chips = ['all', 'published', 'probable', 'missing'].map(k => {
-    const n = k === 'all' ? d.listed : d[k];
+  const chips = ['all', 'published', 'probable', 'missing', 'non_open', 'unknown'].map(k => {
+    const n = k === 'all' ? d.listed + (d.non_open || 0) + (d.unknown || 0) : (d[k] || 0);
     return `<button type="button" class="btn btn-sm ${_decRowStatus === k ? 'btn-primary' : 'btn-outline-primary'}" onclick="_decRowStatus='${k}';renderDecisionModal()">
       ${k === 'all' ? t('dec.filter_all') : t('dec.status_' + k)} <span class="badge bg-light text-dark">${n}</span></button>`;
   }).join(' ');
@@ -5816,8 +5833,15 @@ function renderDecisionModal() {
   }).join('');
   const bar = d.listed ? `<div class="mb-2">${_decBarHtml(d)}</div>` : '';
   show('decisionModalBody').innerHTML = `
-    <div class="mb-2">${files ? `<span class="small text-muted me-1">${t('dec.files')}:</span>${files}` : ''}</div>${bar}
-    <div class="d-flex flex-wrap gap-2 align-items-center mb-1">${d.listed ? chips : ''}
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+      <div>${files ? `<span class="small text-muted me-1">${t('dec.files')}:</span>${files}` : ''}</div>
+      ${(d.listed || d.non_open) ? `<div class="d-flex gap-2">
+        <a class="btn btn-sm btn-outline-success" href="${API_BASE}api/decisions/export?org=${encodeURIComponent(d.org)}" download><i class="bi bi-file-earmark-excel me-1"></i>${t('dec.export_org')}</a>
+        <a class="btn btn-sm btn-outline-success" href="${API_BASE}api/decisions/export?org=${encodeURIComponent(d.org)}&status=missing,probable" download><i class="bi bi-file-earmark-excel me-1"></i>${t('dec.export_missing')}</a>
+      </div>` : ''}
+    </div>${bar}
+    <div class="text-muted small mb-1">${t('dec.open_note')}</div>
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-1">${(d.listed || d.non_open) ? chips : ''}
       <input type="search" id="decRowSearch" class="form-control form-control-sm" style="max-width:260px" placeholder="${t('dec.search_rows')}"
         value="${esc((document.getElementById('decRowSearch') || {}).value || '')}" oninput="renderDecisionModal();document.getElementById('decRowSearch').focus()"></div>
     ${blocks || `<p class="text-muted">${t('dec.no_table')}</p>`}`;
