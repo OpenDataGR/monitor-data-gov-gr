@@ -420,6 +420,15 @@ const TRANSLATIONS = {
     'orgs.col_datasets': 'Datasets',
     'orgs.col_updated': 'Last Updated',
     'orgs.col_contacts': 'Contacts',
+    'orgs.col_decision': 'Data decision',
+    'orgs.decision_none': 'none',
+    'orgs.decision_portal': 'Portal',
+    'orgs.decision_diavgeia': 'Diavgeia',
+    'org_detail.decisions': 'Data availability decisions',
+    'org_detail.decisions_portal': 'On the portal',
+    'org_detail.decisions_diavgeia': 'On Diavgeia',
+    'org_detail.decisions_none': 'No decision found for this organization yet.',
+    'org_detail.decisions_diavgeia_hint': 'Matched to this organization by its name; a decision filed under a differently written name is not shown.',
     'orgs.col_status': 'Status',
     'orgs.as': 'as',
     'orgs.on_portal': 'On portal',
@@ -1177,6 +1186,15 @@ const TRANSLATIONS = {
     'orgs.col_datasets': 'Δεδομένα',
     'orgs.col_updated': 'Τελευταία Ενημέρωση',
     'orgs.col_contacts': 'Επαφές',
+    'orgs.col_decision': 'Απόφαση διάθεσης',
+    'orgs.decision_none': 'καμία',
+    'orgs.decision_portal': 'Πύλη',
+    'orgs.decision_diavgeia': 'Διαύγεια',
+    'org_detail.decisions': 'Αποφάσεις διάθεσης δεδομένων',
+    'org_detail.decisions_portal': 'Στην πύλη',
+    'org_detail.decisions_diavgeia': 'Στη Διαύγεια',
+    'org_detail.decisions_none': 'Δεν βρέθηκε ακόμη απόφαση για τον φορέα.',
+    'org_detail.decisions_diavgeia_hint': 'Η αντιστοίχιση στον φορέα γίνεται με το όνομά του· απόφαση που έχει αναρτηθεί με διαφορετική γραφή του ονόματος δεν εμφανίζεται.',
     'orgs.col_status': 'Κατάσταση',
     'orgs.as': 'ως',
     'orgs.on_portal': 'Στην πύλη',
@@ -5494,6 +5512,17 @@ function filterOrgs() {
   }
 }
 
+function _orgDecisionCount(o) { return ((o.decisions || []).length) + ((o.diavgeia || []).length); }
+
+// Two small badges: the portal's own decision packages and Diavgeia postings.
+function _orgDecisionCell(o) {
+  const p = (o.decisions || []).length, d = (o.diavgeia || []).length;
+  if (!p && !d) return `<span class="text-muted small">${t('orgs.decision_none')}</span>`;
+  const b = (n, label, cls) => n
+    ? `<span class="badge ${cls} me-1" title="${label}">${label} ${n}</span>` : '';
+  return b(p, t('orgs.decision_portal'), 'bg-success') + b(d, t('orgs.decision_diavgeia'), 'bg-primary');
+}
+
 function renderOrgsTable(orgs) {
   const el = show('orgsTable');
   if (!orgs.length) { el.innerHTML = `<p class="text-muted text-center py-3">${t('orgs.none_found')}</p>`; return; }
@@ -5515,6 +5544,7 @@ function renderOrgsTable(orgs) {
     let av, bv;
     switch (_orgsSortCol) {
       case 'title': av = a.title.toLowerCase(); bv = b.title.toLowerCase(); break;
+      case 'decisions': av = _orgDecisionCount(a); bv = _orgDecisionCount(b); break;
       default:      av = a.package_count;       bv = b.package_count;
     }
     if (av < bv) return _orgsSortDir === 'asc' ? -1 : 1;
@@ -5533,6 +5563,7 @@ function renderOrgsTable(orgs) {
         ${th('title', t('orgs.col_org'))}
         ${th('package_count', t('orgs.col_datasets'), 'text-end')}
         ${th('last_updated', t('orgs.col_updated'), 'text-end')}
+        ${th('decisions', t('orgs.col_decision'), 'text-center')}
         ${ORG_SCOPED ? '' : `<th class="text-center" style="width:80px">${t('orgs.col_contacts')}</th>`}
       </tr></thead>
       <tbody>
@@ -5549,6 +5580,7 @@ function renderOrgsTable(orgs) {
             </td>
             <td class="text-end fw-bold">${fmt(o.package_count)}</td>
             <td class="text-end text-muted small" title="${o.last_updated ?? ''}">${relativeDate(o.last_updated)}</td>
+            <td class="text-center text-nowrap">${_orgDecisionCell(o)}</td>
             ${ORG_SCOPED ? '' : `<td class="text-center">${_portalContactCell(o.name, o.title)}</td>`}
           </tr>`).join('')}
       </tbody>
@@ -9754,6 +9786,23 @@ function renderOrgPanel(data) {
        </div>`
     : '';
 
+  const _decRow = (href, title, when) => `
+    <div class="list-group-item px-0 py-2">
+      <a href="${esc(href)}" target="_blank" rel="noopener" class="small fw-semibold text-decoration-none"
+         style="word-break:break-word">${esc(title)} <i class="bi bi-box-arrow-up-right"></i></a>
+      ${when ? `<div class="text-muted" style="font-size:.72rem">${when}</div>` : ''}
+    </div>`;
+  const decPortal = data.decisions || [];
+  const decDiav = data.diavgeia || [];
+  const decisionsHtml = `<h6 class="fw-semibold mt-4 mb-2"><i class="bi bi-file-earmark-text me-1 text-primary"></i>${t('org_detail.decisions')}</h6>`
+    + ((decPortal.length || decDiav.length)
+      ? `${decPortal.length ? `<div class="small text-muted">${t('org_detail.decisions_portal')}</div>
+           <div class="list-group list-group-flush mb-2">${decPortal.map(d => _decRow(d.url, d.title, relativeDate(d.modified))).join('')}</div>` : ''}
+         ${decDiav.length ? `<div class="small text-muted">${t('org_detail.decisions_diavgeia')}</div>
+           <div class="list-group list-group-flush">${decDiav.map(d => _decRow(d.url, d.subject, (d.issued ? new Date(d.issued).toLocaleDateString('el-GR') : '') + ' · ' + esc(d.ada))).join('')}</div>
+           <div class="text-muted" style="font-size:.72rem">${t('org_detail.decisions_diavgeia_hint')}</div>` : ''}`
+      : `<p class="text-muted small">${t('org_detail.decisions_none')}</p>`);
+
   const datasets = data.recent_datasets || [];
   const datasetsHtml = datasets.length
     ? `<h6 class="fw-semibold mt-4 mb-2">${t('org_detail.recent_datasets')}</h6>
@@ -9869,6 +9918,7 @@ function renderOrgPanel(data) {
           ${createdHtml}
         </div>
         ${descHtml}
+        ${decisionsHtml}
         ${datasetsHtml}
       </div>
       <div class="col-lg-5">

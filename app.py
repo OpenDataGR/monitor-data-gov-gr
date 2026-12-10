@@ -1861,6 +1861,162 @@ def _fetch_orgs_quick() -> None:
     _orgs_cache["fetched_at"] = datetime.now(timezone.utc).isoformat()
 
 
+# ---------------------------------------------------------------------------
+# Data-availability decisions ("Απόφαση Διάθεσης Δεδομένων") per organization.
+# Two sources, both read-only: the portal's own "decision" packages (exact link
+# through owner_org) and Diavgeia (public open-data API; its organizations have
+# their own ids, so they are matched to CKAN organizations by normalized title --
+# the ones that do not match are kept in _diavgeia_cache["unmatched"]).
+# Decisions are only DISPLAYED (they are not quality-checked, see CLAUDE.md).
+# ---------------------------------------------------------------------------
+_DIAVGEIA_API = "https://diavgeia.gov.gr/luminapi/opendata"
+_DIAVGEIA_TYPES = {"\u0391.2", "2.4.7.1"}      # Α.2 and 2.4.7.1 -- how organizations file them
+_DIAVGEIA_FROM = datetime(2021, 1, 1)           # law 4727/2020 (open data) came into force
+_DIAVGEIA_REFRESH_S = 24 * 3600
+_diavgeia_cache = {"fetched": 0.0, "by_org": {}, "unmatched": [], "orgs": {}}
+
+
+def _is_data_decision_subject(subject) -> bool:
+    """A Diavgeia subject that is a data-availability decision: mentions
+    availability ('διαθεση/διαθεσης') of data ('δεδομενα/δεδομενων')."""
+    n = _norm_org_text(subject)
+    return "διαθεσ" in n and "δεδομεν" in n
+
+
+def _fetch_portal_decisions() -> dict:
+    """{org_slug: [decision, ...]} from the portal's package type "decision"."""
+    out: dict = {}
+    start = 0
+    while True:
+        r = requests.get(
+            f"{config.PORTAL_BASE}/api/3/action/package_search",
+            params={"fq": 'type:"decision"', "rows": 500, "start": start,
+                    "sort": "metadata_modified desc"},
+            timeout=config.REQUEST_TIMEOUT,
+            headers={"User-Agent": "DataGovGR-Dashboard/1.0"},
+        )
+        if r.status_code != 200:
+            break
+        d = r.json()
+        if not d.get("success"):
+            break
+        results = d["result"]["results"]
+        for pkg in results:
+            org = pkg.get("organization")
+            slug = org.get("name") if isinstance(org, dict) else (org or None)
+            if not slug:
+                slug = (pkg.get("organization_card") or {}).get("name")
+            if not slug:
+                continue
+            out.setdefault(slug, []).append({
+                "title":    pkg.get("title") or pkg.get("name"),
+                "url":      f"{config.PORTAL_BASE}/dataset/{pkg.get('name')}",
+                "modified": pkg.get("metadata_modified"),
+            })
+        start += len(results)
+        if not results or start >= d["result"].get("count", 0):
+            break
+    return out
+
+
+def _diavgeia_get(path: str, params=None):
+    r = requests.get(f"{_DIAVGEIA_API}/{path}", params=params, timeout=60,
+                     headers={"User-Agent": "DataGovGR-Dashboard/1.0"})
+    r.raise_for_status()
+    return r.json()
+
+
+def _diavgeia_data_decisions(today=None) -> list:
+    """Every data-availability decision on Diavgeia since 2021. The API caps the
+    issue-date range of one query at about six months, so walk 180-day windows."""
+    today = today or datetime.now()
+    found, seen = [], set()
+    lo = _DIAVGEIA_FROM
+    while lo <= today:
+        hi = min(lo + timedelta(days=179), today)
+        page = 0
+        while True:
+            d = _diavgeia_get("search.json", {
+                "subject": "\u0394\u03b9\u03ac\u03b8\u03b5\u03c3\u03b7\u03c2 \u0394\u03b5\u03b4\u03bf\u03bc\u03ad\u03bd\u03c9\u03bd",
+                "from_issue_date": lo.strftime("%Y-%m-%d"),
+                "to_issue_date": hi.strftime("%Y-%m-%d"),
+                "from_date": "2020-01-01",
+                "size": 100, "page": page,
+            })
+            rows = d.get("decisions") or []
+            for x in rows:
+                ada = x.get("ada")
+                if (ada and ada not in seen and x.get("decisionTypeId") in _DIAVGEIA_TYPES
+                        and _is_data_decision_subject(x.get("subject"))):
+                    seen.add(ada)
+                    found.append({
+                        "ada": ada, "subject": x.get("subject"),
+                        "org_id": str(x.get("organizationId")),
+                        "issued": x.get("issueDate"),
+                        "url": x.get("documentUrl") or f"https://diavgeia.gov.gr/doc/{ada}",
+                    })
+            if len(rows) < 100:
+                break
+            page += 1
+        lo = hi + timedelta(days=1)
+    return found
+
+
+def _diavgeia_org_label(org_id: str):
+    cache = _diavgeia_cache["orgs"]
+    if org_id not in cache:
+        try:
+            cache[org_id] = _diavgeia_get(f"organizations/{org_id}.json").get("label") or ""
+        except Exception:
+            cache[org_id] = ""
+    return cache[org_id]
+
+
+def _group_diavgeia_by_org(decisions: list, title_to_slug: dict, label_of) -> tuple:
+    """-> ({slug: [decision]}, [unmatched decision]). Exact match on the normalized
+    organization name; a name that matches no CKAN organization stays unmatched."""
+    by_org: dict = {}
+    unmatched = []
+    for dec in decisions:
+        label = label_of(dec["org_id"])
+        slug = title_to_slug.get(_norm_org_text(label)) if label else None
+        item = {**dec, "org_label": label}
+        if slug:
+            by_org.setdefault(slug, []).append(item)
+        else:
+            unmatched.append(item)
+    for lst in by_org.values():
+        lst.sort(key=lambda x: x.get("issued") or 0, reverse=True)
+    return by_org, unmatched
+
+
+def _refresh_diavgeia(orgs: dict) -> None:
+    if time.time() - _diavgeia_cache["fetched"] < _DIAVGEIA_REFRESH_S:
+        return
+    title_to_slug = {_norm_org_text(o["title"]): slug for slug, o in orgs.items()}
+    decisions = _diavgeia_data_decisions()
+    by_org, unmatched = _group_diavgeia_by_org(decisions, title_to_slug, _diavgeia_org_label)
+    _diavgeia_cache.update(fetched=time.time(), by_org=by_org, unmatched=unmatched)
+
+
+def _attach_decisions(orgs: dict) -> None:
+    """Put `decisions` (portal) and `diavgeia` (Diavgeia) on each org dict. Each
+    source fails on its own: a source that is down leaves the other intact."""
+    try:
+        portal = _fetch_portal_decisions()
+    except Exception:
+        portal = None
+    try:
+        _refresh_diavgeia(orgs)
+    except Exception:
+        app.logger.exception("Diavgeia decisions refresh failed")
+    dv = _diavgeia_cache["by_org"]
+    for slug, o in orgs.items():
+        if portal is not None:
+            o["decisions"] = portal.get(slug, [])
+        o["diavgeia"] = dv.get(slug, [])
+
+
 def _do_refresh_orgs() -> None:
     """Fetch all orgs with full package pagination for last_updated. Updates cache in-place."""
     r = requests.post(
@@ -1919,6 +2075,8 @@ def _do_refresh_orgs() -> None:
                 break
     except Exception:
         pass  # partial last_updated data is still useful
+
+    _attach_decisions(orgs)
 
     _orgs_cache["data"]      = sorted(orgs.values(), key=lambda o: o["package_count"], reverse=True)
     _orgs_cache["fetched_at"] = datetime.now(timezone.utc).isoformat()
@@ -5719,6 +5877,12 @@ def organization_detail(org_name):
                 ]
     except Exception:
         result["recent_datasets"] = []
+
+    # Data-availability decisions (portal "decision" packages + Diavgeia), from
+    # the orgs cache -- display only.
+    _cached = next((o for o in (_orgs_cache.get("data") or []) if o.get("name") == org_name), None) or {}
+    result["decisions"] = _cached.get("decisions") or []
+    result["diavgeia"] = _cached.get("diavgeia") or []
 
     # Members — requires auth; silently skipped if token absent or API fails
     if config.TOKEN:
