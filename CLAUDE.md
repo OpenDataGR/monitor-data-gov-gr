@@ -493,6 +493,7 @@ config; the inbound Mail Parser stays on SendGrid's Inbound Parse.
   before each push) until the user says otherwise.
 - Don't originate test/verification traffic at the actual production
   infrastructure without asking first.
+- **Never change the data.gov.gr portal itself** (its CKAN data, vocabularies, or its repos/branches/PRs: `OpenDataGR/ckanext-*`, `open-data-*`) -- it is the contractor's; only read it and SUGGEST changes to him (user, 2026-12-10). The two one-dataset write tests on `emy-station-183` (leaf HVD category; a stray data-service record) were approved once and are not a precedent; `tools/hvd_leaf_test.py` and `tools/hvd_service_test.py` stay as evidence tools, do not use `--apply` again.
 
 ## Mail-ingestion pipeline redesign (completed 2026-08-17)
 
