@@ -420,6 +420,54 @@ const TRANSLATIONS = {
     'orgs.col_datasets': 'Datasets',
     'orgs.col_updated': 'Last Updated',
     'orgs.col_contacts': 'Contacts',
+    'dec.title': 'Data availability decisions',
+    'dec.subtitle': 'Each decision lists the datasets an organization commits to publish. They are matched here to what it has actually published.',
+    'dec.refresh': 'Refresh',
+    'dec.building': 'Reading the decisions and matching their datasets... this takes about a minute the first time.',
+    'dec.chart_title': 'Datasets listed in decisions',
+    'dec.search': 'Search organizations or decisions...',
+    'dec.mode_with': 'Decisions',
+    'dec.mode_without': 'Organizations without a decision',
+    'dec.mode_diavgeia': 'On Diavgeia',
+    'dec.card_decisions': 'Decisions on the portal',
+    'dec.card_orgs': 'Organizations with a decision',
+    'dec.card_listed': 'Datasets listed',
+    'dec.card_published': 'Found published',
+    'dec.card_of': 'of {n}',
+    'dec.card_csv': '{n} with a dataset table',
+    'dec.card_probable': '+ {n} probable',
+    'dec.col_org': 'Organization',
+    'dec.col_decision': 'Decision',
+    'dec.col_listed': 'Listed',
+    'dec.col_coverage': 'Published vs listed',
+    'dec.col_diavgeia': 'Diavgeia',
+    'dec.col_datasets': 'Datasets on the portal',
+    'dec.col_date': 'Date',
+    'dec.no_table': 'no dataset table',
+    'dec.empty': 'Nothing to show.',
+    'dec.status_published': 'Published',
+    'dec.status_probable': 'Probable',
+    'dec.status_missing': 'Not found',
+    'dec.status_withheld': 'Withheld',
+    'dec.legend_note': 'A dataset counts as published when its title matches one of the organization datasets on the portal. Probable = a very similar title (not counted).',
+    'dec.files': 'Files',
+    'dec.table_available': 'Datasets the organization makes available',
+    'dec.table_withheld': 'Datasets not made available',
+    'dec.filter_all': 'All',
+    'dec.search_rows': 'Search the listed datasets...',
+    'dec.col_title': 'Dataset',
+    'dec.col_format': 'Format',
+    'dec.col_license': 'Licence',
+    'dec.col_freq': 'Frequency',
+    'dec.col_holder': 'Holder',
+    'dec.col_status': 'On the portal',
+    'dec.reason': 'Reason',
+    'dec.updated': 'Updated',
+    'dec.not_ready': 'The overview is being built, please wait...',
+    'dec.failed': 'Could not load the decisions',
+    'dec.refresh_started': 'Refresh started',
+    'dec.published_total': '{n} datasets published by the organization',
+    'dec.no_diavgeia': 'No decision found on Diavgeia yet. Use Refresh on an organization card to look one up.',
     'orgs.col_decision': 'Data decision',
     'orgs.decision_none': 'none',
     'orgs.decision_loading': 'Not loaded yet (refreshes every 30 minutes)',
@@ -1194,6 +1242,54 @@ const TRANSLATIONS = {
     'orgs.col_datasets': 'Δεδομένα',
     'orgs.col_updated': 'Τελευταία Ενημέρωση',
     'orgs.col_contacts': 'Επαφές',
+    'dec.title': 'Αποφάσεις διάθεσης δεδομένων',
+    'dec.subtitle': 'Κάθε απόφαση απαριθμεί τα σύνολα δεδομένων που δεσμεύεται να δημοσιεύσει ο φορέας. Εδώ αντιστοιχίζονται με όσα έχει πράγματι δημοσιεύσει.',
+    'dec.refresh': 'Ανανέωση',
+    'dec.building': 'Ανάγνωση των αποφάσεων και αντιστοίχιση των συνόλων δεδομένων... την πρώτη φορά διαρκεί περίπου ένα λεπτό.',
+    'dec.chart_title': 'Σύνολα που αναφέρονται στις αποφάσεις',
+    'dec.search': 'Αναζήτηση φορέα ή απόφασης...',
+    'dec.mode_with': 'Αποφάσεις',
+    'dec.mode_without': 'Φορείς χωρίς απόφαση',
+    'dec.mode_diavgeia': 'Στη Διαύγεια',
+    'dec.card_decisions': 'Αποφάσεις στην πύλη',
+    'dec.card_orgs': 'Φορείς με απόφαση',
+    'dec.card_listed': 'Σύνολα που αναφέρονται',
+    'dec.card_published': 'Βρέθηκαν δημοσιευμένα',
+    'dec.card_of': 'από {n}',
+    'dec.card_csv': '{n} με πίνακα συνόλων',
+    'dec.card_probable': '+ {n} πιθανά',
+    'dec.col_org': 'Φορέας',
+    'dec.col_decision': 'Απόφαση',
+    'dec.col_listed': 'Αναφέρονται',
+    'dec.col_coverage': 'Δημοσιευμένα έναντι αναφερόμενων',
+    'dec.col_diavgeia': 'Διαύγεια',
+    'dec.col_datasets': 'Σύνολα στην πύλη',
+    'dec.col_date': 'Ημερομηνία',
+    'dec.no_table': 'χωρίς πίνακα συνόλων',
+    'dec.empty': 'Δεν υπάρχει τίποτα για εμφάνιση.',
+    'dec.status_published': 'Δημοσιευμένο',
+    'dec.status_probable': 'Πιθανό',
+    'dec.status_missing': 'Δεν βρέθηκε',
+    'dec.status_withheld': 'Δεν διατίθεται',
+    'dec.legend_note': 'Ένα σύνολο θεωρείται δημοσιευμένο όταν ο τίτλος του ταυτίζεται με σύνολο του φορέα στην πύλη. Πιθανό = πολύ παρόμοιος τίτλος (δεν προσμετράται).',
+    'dec.files': 'Αρχεία',
+    'dec.table_available': 'Σύνολα που διαθέτει ο φορέας',
+    'dec.table_withheld': 'Σύνολα που δεν διατίθενται',
+    'dec.filter_all': 'Όλα',
+    'dec.search_rows': 'Αναζήτηση στα σύνολα...',
+    'dec.col_title': 'Σύνολο δεδομένων',
+    'dec.col_format': 'Μορφότυπος',
+    'dec.col_license': 'Άδεια',
+    'dec.col_freq': 'Συχνότητα',
+    'dec.col_holder': 'Κάτοχος',
+    'dec.col_status': 'Στην πύλη',
+    'dec.reason': 'Αιτιολογία',
+    'dec.updated': 'Ενημερώθηκε',
+    'dec.not_ready': 'Η επισκόπηση δημιουργείται, παρακαλώ περιμένετε...',
+    'dec.failed': 'Δεν ήταν δυνατή η φόρτωση των αποφάσεων',
+    'dec.refresh_started': 'Η ανανέωση ξεκίνησε',
+    'dec.published_total': '{n} σύνολα δημοσιευμένα από τον φορέα',
+    'dec.no_diavgeia': 'Δεν βρέθηκε ακόμη απόφαση στη Διαύγεια. Χρησιμοποιήστε το Ανανέωση στην κάρτα του φορέα για αναζήτηση.',
     'orgs.col_decision': 'Απόφαση διάθεσης',
     'orgs.decision_none': 'καμία',
     'orgs.decision_loading': 'Δεν έχει φορτωθεί ακόμη (ανανεώνεται κάθε 30 λεπτά)',
@@ -5527,6 +5623,207 @@ function filterOrgs() {
       : _orgsData);
   }
 }
+
+// ---- Decisions tab ----------------------------------------------------------
+let _decData = null, _decMode = 'with', _decSort = { col: 'listed', dir: 'desc' }, _decChart = null, _decPoll = null;
+let _decOpen = null, _decRowStatus = 'all';
+const _DEC_COLORS = { published: '#198754', probable: '#ffc107', missing: '#adb5bd', withheld: '#6c757d' };
+
+function _decPct(n, d) { return d ? Math.round(n * 100 / d) : 0; }
+
+// published / probable / not found as one stacked bar, with the numbers beside it
+function _decBarHtml(d) {
+  if (!d.listed) return `<span class="text-muted small">${d.has_csv ? '0' : t('dec.no_table')}</span>`;
+  const w = k => (d[k] * 100 / d.listed).toFixed(1);
+  return `<div class="d-flex align-items-center gap-2">
+    <div class="progress flex-grow-1" style="height:10px;min-width:120px" title="${d.published} / ${d.probable} / ${d.missing}">
+      <div class="progress-bar" style="width:${w('published')}%;background:${_DEC_COLORS.published}"></div>
+      <div class="progress-bar" style="width:${w('probable')}%;background:${_DEC_COLORS.probable}"></div>
+      <div class="progress-bar" style="width:${w('missing')}%;background:${_DEC_COLORS.missing}"></div>
+    </div>
+    <span class="small text-nowrap"><b>${d.published}</b>/${d.listed} <span class="text-muted">(${_decPct(d.published, d.listed)}%)</span></span>
+  </div>`;
+}
+
+async function loadDecisions() {
+  show('decLoading').classList.toggle('d-none', !!(_decData && _decData.ready));
+  try {
+    const r = await fetch(API_BASE + 'api/decisions');
+    if (!r.ok) throw new Error(r.status);
+    _decData = await r.json();
+  } catch (e) {
+    show('decLoading').classList.add('d-none');
+    show('decBody').classList.remove('d-none');
+    show('decTable').innerHTML = `<div class="alert alert-danger m-3">${t('dec.failed')}: ${esc(String(e.message || e))}</div>`;
+    return;
+  }
+  if (!_decData.ready || _decData.running) {
+    // still being built in the background: keep asking until it is there
+    show('decLoading').classList.toggle('d-none', _decData.ready);
+    if (!_decPoll) _decPoll = setInterval(() => { if (document.getElementById('tab-decisions').classList.contains('active')) loadDecisions(); }, 5000);
+  } else if (_decPoll) { clearInterval(_decPoll); _decPoll = null; }
+  if (_decData.ready) { show('decLoading').classList.add('d-none'); show('decBody').classList.remove('d-none'); renderDecisions(); }
+}
+
+async function refreshDecisions() {
+  const r = await fetch(API_BASE + 'api/decisions/refresh', { method: 'POST' });
+  if (r.ok) { showToast(t('dec.title'), t('dec.refresh_started')); _decData = _decData ? { ..._decData, running: true } : null; loadDecisions(); }
+}
+
+function setDecisionsMode(m) {
+  _decMode = m;
+  [['with', 'decModeWith'], ['without', 'decModeWithout'], ['diav', 'decModeDiav']]
+    .forEach(([k, id]) => show(id).classList.toggle('active', k === m));
+  renderDecisions();
+}
+
+function sortDecisions(col) {
+  _decSort = { col, dir: _decSort.col === col && _decSort.dir === 'desc' ? 'asc' : 'desc' };
+  renderDecisions();
+}
+
+function _decCardsHtml(sm) {
+  const card = (icon, label, value, sub) => `<div class="col-6 col-md-3"><div class="card h-100"><div class="card-body py-3">
+      <div class="small text-muted"><i class="bi ${icon} me-1"></i>${label}</div>
+      <div class="fs-3 fw-bold">${fmt(value)}</div><div class="small text-muted">${sub || '&nbsp;'}</div></div></div></div>`;
+  return card('bi-file-earmark-text', t('dec.card_decisions'), sm.decisions, t('dec.card_csv').replace('{n}', sm.with_csv))
+    + card('bi-building', t('dec.card_orgs'), sm.orgs_with, t('dec.card_of').replace('{n}', fmt(sm.orgs_total)))
+    + card('bi-list-check', t('dec.card_listed'), sm.listed, '')
+    + card('bi-check2-circle', t('dec.card_published'), sm.published,
+        `${_decPct(sm.published, sm.listed)}% ${sm.probable ? t('dec.card_probable').replace('{n}', sm.probable) : ''}`);
+}
+
+function renderDecisions() {
+  if (!_decData || !_decData.ready) return;
+  const sm = _decData.summary;
+  show('decCards').innerHTML = _decCardsHtml(sm);
+  show('decUpdated').textContent = _decData.fetched_at ? `${t('dec.updated')}: ${new Date(_decData.fetched_at).toLocaleString('el-GR')}` : '';
+  show('decRefreshBtn').classList.toggle('d-none', !IS_SUPERADMIN);
+  show('decRefreshBtn').disabled = !!_decData.running;
+  // doughnut over every listed dataset
+  const ctx = document.getElementById('decChart');
+  if (ctx && typeof Chart !== 'undefined') {
+    const vals = [sm.published, sm.probable, sm.missing];
+    if (_decChart) { _decChart.data.datasets[0].data = vals; _decChart.update(); }
+    else _decChart = new Chart(ctx, { type: 'doughnut',
+      data: { labels: [t('dec.status_published'), t('dec.status_probable'), t('dec.status_missing')],
+              datasets: [{ data: vals, backgroundColor: [_DEC_COLORS.published, _DEC_COLORS.probable, _DEC_COLORS.missing], borderWidth: 0 }] },
+      options: { maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'right', labels: { boxWidth: 12 } } } } });
+  }
+  const q = _ns(show('decSearch').value);
+  const th = (col, label, cls = '') => `<th class="text-nowrap ${cls}" style="cursor:pointer;user-select:none" onclick="sortDecisions('${col}')">${label}${_decSort.col === col ? (_decSort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</th>`;
+  const dir = _decSort.dir === 'asc' ? 1 : -1;
+  let html = '';
+  if (_decMode === 'with') {
+    const rows = _decData.decisions
+      .filter(d => !q || _ns(d.org_title).includes(q) || _ns(d.title).includes(q))
+      .sort((a, b) => {
+        const av = _decSort.col === 'org' ? (a.org_title || '').toLowerCase()
+                 : _decSort.col === 'pct' ? a.published / (a.listed || 1) : a[_decSort.col] || 0;
+        const bv = _decSort.col === 'org' ? (b.org_title || '').toLowerCase()
+                 : _decSort.col === 'pct' ? b.published / (b.listed || 1) : b[_decSort.col] || 0;
+        return av < bv ? -dir : av > bv ? dir : 0;
+      });
+    html = `<table class="table table-hover align-middle mb-0"><thead><tr>
+        ${th('org', t('dec.col_org'))}<th>${t('dec.col_decision')}</th>
+        ${th('modified', t('dec.col_date'))}${th('listed', t('dec.col_listed'), 'text-end')}
+        ${th('pct', t('dec.col_coverage'))}</tr></thead><tbody>
+      ${rows.map(d => `<tr style="cursor:pointer" onclick="openDecision('${esc(d.name)}')">
+          <td class="fw-semibold">${esc(d.org_title)}</td>
+          <td class="small" style="max-width:380px">${esc(d.title)}</td>
+          <td class="small text-muted text-nowrap">${d.modified ? new Date(d.modified).toLocaleDateString('el-GR') : ''}</td>
+          <td class="text-end fw-bold">${d.listed || ''}</td>
+          <td style="min-width:260px">${_decBarHtml(d)}</td></tr>`).join('') || `<tr><td colspan="5" class="text-muted text-center py-3">${t('dec.empty')}</td></tr>`}
+      </tbody></table>
+      <div class="small text-muted p-2">${t('dec.legend_note')}</div>`;
+  } else if (_decMode === 'without') {
+    const rows = _decData.without.filter(o => !q || _ns(o.org_title).includes(q)).sort((a, b) => b.package_count - a.package_count);
+    html = `<table class="table table-hover align-middle mb-0"><thead><tr><th>${t('dec.col_org')}</th>
+        <th class="text-end">${t('dec.col_datasets')}</th><th class="text-center">${t('dec.col_diavgeia')}</th></tr></thead><tbody>
+      ${rows.map(o => `<tr><td><a href="#" class="text-decoration-none fw-semibold" onclick="openOrgPanel('${esc(o.org)}');return false;">${esc(o.org_title)}</a></td>
+          <td class="text-end">${fmt(o.package_count)}</td>
+          <td class="text-center">${o.diavgeia ? `<span class="badge bg-primary">${t('orgs.decision_diavgeia')} ${o.diavgeia}</span>` : '<span class="text-muted small">—</span>'}</td></tr>`).join('')
+        || `<tr><td colspan="3" class="text-muted text-center py-3">${t('dec.empty')}</td></tr>`}</tbody></table>`;
+  } else {
+    const rows = [];
+    (_decData.diavgeia || []).forEach(g => g.items.forEach(i => rows.push({ ...i, org: g.org, org_title: g.org_title })));
+    const shown = rows.filter(r => !q || _ns(r.org_title).includes(q) || _ns(r.subject).includes(q)).sort((a, b) => (b.issued || 0) - (a.issued || 0));
+    html = `<table class="table table-hover align-middle mb-0"><thead><tr><th>${t('dec.col_org')}</th><th>${t('dec.col_decision')}</th>
+        <th>${t('dec.col_date')}</th></tr></thead><tbody>
+      ${shown.map(r => `<tr><td class="fw-semibold">${esc(r.org_title)}</td>
+          <td class="small"><a href="${esc(r.url)}" target="_blank" rel="noopener" class="text-decoration-none">${esc(r.subject)} <i class="bi bi-box-arrow-up-right"></i></a>
+              <span class="text-muted">· ${esc(r.ada)}</span></td>
+          <td class="small text-muted text-nowrap">${r.issued ? new Date(r.issued).toLocaleDateString('el-GR') : ''}</td></tr>`).join('')
+        || `<tr><td colspan="3" class="text-muted text-center py-3">${t('dec.no_diavgeia')}</td></tr>`}</tbody></table>`;
+  }
+  show('decTable').innerHTML = html;
+}
+
+let _decisionModal = null;
+async function openDecision(name) {
+  if (!_decisionModal) _decisionModal = new bootstrap.Modal(document.getElementById('decisionModal'));
+  _bringOverlayToFront(document.getElementById('decisionModal'));
+  show('decisionModalTitle').textContent = t('loading');
+  show('decisionModalSub').textContent = '';
+  show('decisionModalBody').innerHTML = '<div class="text-center py-5"><div class="spinner-border text-primary"></div></div>';
+  _decisionModal.show();
+  try {
+    const r = await fetch(API_BASE + 'api/decisions/' + encodeURIComponent(name));
+    if (!r.ok) throw new Error(r.status);
+    _decOpen = await r.json();
+    _decRowStatus = 'all';
+    renderDecisionModal();
+  } catch (e) {
+    show('decisionModalBody').innerHTML = `<div class="alert alert-danger">${t('dec.failed')}: ${esc(String(e.message || e))}</div>`;
+  }
+}
+
+function _decStatusBadge(r) {
+  const label = t('dec.status_' + r.status);
+  const col = { published: 'bg-success', probable: 'bg-warning text-dark', missing: 'bg-secondary', withheld: 'bg-dark' }[r.status] || 'bg-secondary';
+  const link = r.match
+    ? ` <a href="#" class="small text-decoration-none" onclick="openDatasetPanel('${esc(r.match.name)}');return false;" title="${esc(r.match.title)}"><i class="bi bi-box-arrow-up-right"></i></a>` : '';
+  return `<span class="badge ${col}">${label}</span>${link}`;
+}
+
+function renderDecisionModal() {
+  const d = _decOpen; if (!d) return;
+  show('decisionModalTitle').textContent = d.org_title;
+  show('decisionModalSub').innerHTML = `<a href="${esc(d.url)}" target="_blank" rel="noopener" class="text-decoration-none">${esc(d.title)} <i class="bi bi-box-arrow-up-right"></i></a>
+    · ${t('dec.published_total').replace('{n}', fmt(d.published_total))}`;
+  const q = _ns((document.getElementById('decRowSearch') || {}).value || '');
+  const files = (d.files || []).map(f => `<a href="${esc(f.url)}" target="_blank" rel="noopener" class="badge bg-secondary text-decoration-none me-1">${esc(f.format || '?')} · ${esc((f.name || '').slice(0, 40))}</a>`).join('');
+  const chips = ['all', 'published', 'probable', 'missing'].map(k => {
+    const n = k === 'all' ? d.listed : d[k];
+    return `<button type="button" class="btn btn-sm ${_decRowStatus === k ? 'btn-primary' : 'btn-outline-primary'}" onclick="_decRowStatus='${k}';renderDecisionModal()">
+      ${k === 'all' ? t('dec.filter_all') : t('dec.status_' + k)} <span class="badge bg-light text-dark">${n}</span></button>`;
+  }).join(' ');
+  const blocks = (d.tables || []).map(tb => {
+    const rows = tb.rows.filter(r => (_decRowStatus === 'all' || r.status === _decRowStatus || tb.kind === 'unavailable')
+      && (!q || _ns(r.title).includes(q) || _ns(r.description).includes(q)));
+    const withheld = tb.kind === 'unavailable';
+    return `<h6 class="mt-3 mb-1">${withheld ? t('dec.table_withheld') : t('dec.table_available')}
+        <a href="${esc(tb.url)}" target="_blank" rel="noopener" class="small text-muted text-decoration-none ms-1">${esc(tb.resource || '')} <i class="bi bi-download"></i></a></h6>
+      <div class="table-responsive"><table class="table table-sm align-middle">
+      <thead><tr><th>${t('dec.col_title')}</th><th>${t('dec.col_format')}</th><th>${t('dec.col_license')}</th><th>${t('dec.col_freq')}</th>
+        <th>${t(withheld ? 'dec.reason' : 'dec.col_holder')}</th><th>${t('dec.col_status')}</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td style="max-width:360px"><div class="fw-semibold small">${esc(r.title)}</div>
+          ${r.description ? `<div class="text-muted" style="font-size:.72rem">${esc(r.description.slice(0, 140))}</div>` : ''}</td>
+        <td class="small">${esc(r.format || '')}</td><td class="small">${esc(r.license || '')}</td><td class="small">${esc(r.frequency || '')}</td>
+        <td class="small">${esc((withheld ? r.reason : r.owner) || '')}</td><td class="text-nowrap">${_decStatusBadge(r)}</td></tr>`).join('')
+        || `<tr><td colspan="6" class="text-muted text-center">${t('dec.empty')}</td></tr>`}
+      </tbody></table></div>`;
+  }).join('');
+  const bar = d.listed ? `<div class="mb-2">${_decBarHtml(d)}</div>` : '';
+  show('decisionModalBody').innerHTML = `
+    <div class="mb-2">${files ? `<span class="small text-muted me-1">${t('dec.files')}:</span>${files}` : ''}</div>${bar}
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-1">${d.listed ? chips : ''}
+      <input type="search" id="decRowSearch" class="form-control form-control-sm" style="max-width:260px" placeholder="${t('dec.search_rows')}"
+        value="${esc((document.getElementById('decRowSearch') || {}).value || '')}" oninput="renderDecisionModal();document.getElementById('decRowSearch').focus()"></div>
+    ${blocks || `<p class="text-muted">${t('dec.no_table')}</p>`}`;
+}
+
+document.getElementById('decisionsTabBtn').addEventListener('click', () => { if (!_decData || !_decData.ready) loadDecisions(); else renderDecisions(); });
 
 function _orgDecisionCount(o) { return ((o.decisions || []).length) + ((o.diavgeia || []).length); }
 

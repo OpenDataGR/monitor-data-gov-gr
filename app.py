@@ -41,6 +41,7 @@ import rdflib
 import pyshacl
 import config
 import keycloak_auth
+import decisions_overview
 import api_docs_data
 from webauthn import (
     generate_registration_options, verify_registration_response,
@@ -547,7 +548,7 @@ if config.EMAIL_INBOUND_SECRET:
 # Dashboard sidebar tabs, in the order they appear. "overview" is the landing
 # tab and is always included so a restricted user is never left with nothing.
 ALL_TABS = ["overview", "comms", "contacts", "orgs", "health", "traffic", "datasets", "stats",
-            "geo-insights", "temporal-insights", "quality", "org-analytics"]
+            "geo-insights", "temporal-insights", "quality", "org-analytics", "decisions"]
 
 
 # API path prefixes -> the sidebar tab(s) whose UI legitimately calls them,
@@ -612,6 +613,7 @@ _TAB_ROUTE_RULES = [
     ("/api/stats/",                ("stats",)),
     ("/api/quality/",              ("quality",)),
     ("/api/org-analytics/",        ("org-analytics",)),
+    ("/api/decisions",             ("decisions",)),
 ]
 
 
@@ -663,7 +665,7 @@ def _session_allowed_tabs():
 # plus per-route filtering of what an allowed route returns -- not by hiding tabs,
 # and independently of allowed_tabs (a superadmin granting such a user an extra
 # tab can't widen it).
-_ORG_SCOPED_TABS = "overview,orgs,org-analytics,datasets,quality,traffic,stats,geo-insights"
+_ORG_SCOPED_TABS = "overview,orgs,org-analytics,decisions,datasets,quality,traffic,stats,geo-insights"
 _SLUG_RE = re.compile(r"^[A-Za-z0-9_.\-]+$")
 
 # (HTTP methods, path regex). Anything else is refused for an org-scoped user.
@@ -682,6 +684,7 @@ _ORG_SCOPE_ALLOWED = [
     (("POST",), re.compile(r"^/api/quality/(hvd|dcat|geodcat)-check/recheck$")),   # re-check one of THEIR datasets (the route verifies the organization)
     (("GET",), re.compile(r"^/api/organizations(/[^/]+)?$")),
     (("POST",), re.compile(r"^/api/organizations/[^/]+/diavgeia-refresh$")),
+    (("GET",), re.compile(r"^/api/decisions(/[^/]+)?$")),   # filtered to their own organizations
     (("GET",), re.compile(r"^/api/matomo/(top-datasets|top-downloads|top-api-calls|dataset-stats|dataset-analytics)$")),
 ]
 
@@ -2102,6 +2105,189 @@ def _refresh_org_diavgeia(slug: str, force: bool = False):
             _diavgeia_org_busy.discard(slug)
 
 
+# ---------------------------------------------------------------------------
+# Decisions tab: every portal decision with the datasets its CSV tables list, matched
+# to what the organization has really published (decisions_overview.py). Built in the
+# background (a few hundred read-only portal calls), shared through Redis.
+# ---------------------------------------------------------------------------
+_decisions_cache = _SharedCache("decisions", {"data": None, "fetched_at": None, "running_since": 0.0})
+_DECISIONS_REFRESH_INTERVAL = 6 * 3600
+_DECISIONS_MAX_ROWS = 1000
+
+
+def _ckan_get(action: str, params: dict) -> dict:
+    r = requests.get(f"{config.PORTAL_BASE}/api/3/action/{action}", params=params,
+                     timeout=config.REQUEST_TIMEOUT, headers={"User-Agent": "DataGovGR-Dashboard/1.0"})
+    r.raise_for_status()
+    d = r.json()
+    if not d.get("success"):
+        raise RuntimeError(f"{action}: CKAN error")
+    return d["result"]
+
+
+def _decision_packages() -> list:
+    out, start = [], 0
+    while True:
+        res = _ckan_get("package_search", {"fq": 'type:"decision"', "rows": 200, "start": start,
+                                            "sort": "metadata_modified desc"})
+        out += res["results"]
+        start += len(res["results"])
+        if not res["results"] or start >= res["count"]:
+            return out
+
+
+def _published_datasets(org_slug: str) -> list:
+    """[{name, title}] of an organization's datasets (not its decisions)."""
+    out, start = [], 0
+    while True:
+        res = _ckan_get("package_search", {"fq": f'organization:"{org_slug}" AND type:"dataset"', "rows": 500,
+                                            "start": start, "fl": "name,title"})
+        out += [{"name": r.get("name"), "title": r.get("title") or r.get("name")} for r in res["results"]]
+        start += len(res["results"])
+        if not res["results"] or start >= res["count"]:
+            return out
+
+
+def _build_decisions_overview() -> dict:
+    from concurrent.futures import ThreadPoolExecutor
+    packages = _decision_packages()
+    orgs_by_slug = {o.get("name"): o for o in (_orgs_cache.get("data") or [])}
+
+    def slug_of(p):
+        o = p.get("organization")
+        return (o.get("name") if isinstance(o, dict) else o) or (p.get("organization_card") or {}).get("name")
+
+    slugs = sorted({slug_of(p) for p in packages if slug_of(p)})
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        published = dict(zip(slugs, ex.map(lambda sl: _safe(_published_datasets, sl, default=[]), slugs)))
+
+    jobs = []   # (package index, resource)
+    for i, p in enumerate(packages):
+        for r in p.get("resources") or []:
+            if (r.get("format") or "").upper() == "CSV" and r.get("datastore_active"):
+                jobs.append((i, r))
+
+    def fetch(job):
+        _i, r = job
+        return _safe(_ckan_get, "datastore_search", {"resource_id": r["id"], "limit": _DECISIONS_MAX_ROWS}, default=None)
+
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        results = list(ex.map(fetch, jobs))
+
+    per_pkg: dict = {}
+    for (i, r), res in zip(jobs, results):
+        if not res:
+            continue
+        kind, rows = decisions_overview.parse_listing(res.get("fields") or [], res.get("records") or [])
+        per_pkg.setdefault(i, []).append({"resource": r.get("name"), "url": r.get("url"), "kind": kind, "rows": rows,
+                                          "total": res.get("total")})
+
+    decisions = []
+    for i, p in enumerate(packages):
+        slug = slug_of(p)
+        tables = per_pkg.get(i, [])
+        pub = published.get(slug, [])
+        seen, avail_rows = set(), []
+        for t in tables:
+            if t["kind"] == "available":
+                decisions_overview.match_rows(t["rows"], pub)
+                for row in t["rows"]:
+                    key = decisions_overview.norm(row["title"])
+                    if key not in seen:
+                        seen.add(key)
+                        avail_rows.append(row)
+            elif t["kind"] == "unavailable":
+                for row in t["rows"]:
+                    row["status"] = "withheld"
+        counts = decisions_overview.count_statuses(avail_rows)
+        decisions.append({
+            "name": p.get("name"), "title": p.get("title") or p.get("name"),
+            "url": f"{config.PORTAL_BASE}/dataset/{p.get('name')}",
+            "org": slug, "org_title": (orgs_by_slug.get(slug) or {}).get("title") or slug,
+            "modified": p.get("metadata_modified"), "created": p.get("metadata_created"),
+            "files": [{"name": r.get("name"), "format": r.get("format"), "url": r.get("url")} for r in p.get("resources") or []],
+            "published_total": len(pub),
+            "tables": [{"resource": t["resource"], "url": t["url"], "kind": t["kind"], "rows": t["rows"]}
+                       for t in tables if t["kind"] != "other"],
+            "has_csv": bool(tables), **counts,
+        })
+    return {"decisions": decisions}
+
+
+def _safe(fn, *a, default=None):
+    try:
+        return fn(*a)
+    except Exception as exc:
+        app.logger.warning("decisions overview: %s failed: %s", getattr(fn, "__name__", fn), exc)
+        return default
+
+
+def _do_refresh_decisions() -> None:
+    _decisions_cache["running_since"] = time.time()
+    try:
+        data = _build_decisions_overview()
+        _decisions_cache["data"] = data
+        _decisions_cache["fetched_at"] = datetime.now(timezone.utc).isoformat()
+    finally:
+        _decisions_cache["running_since"] = 0.0
+
+
+def _decisions_running() -> bool:
+    return time.time() - (_decisions_cache.get("running_since") or 0) < 30 * 60
+
+
+def _ensure_decisions_overview() -> None:
+    """Start a build in the background when nothing is cached yet."""
+    if _decisions_cache.get("data") is None and not _decisions_running():
+        threading.Thread(target=lambda: _safe(_do_refresh_decisions), daemon=True).start()
+
+
+def _decisions_for_viewer() -> dict:
+    data = _decisions_cache.get("data") or {"decisions": []}
+    decs = [d for d in data["decisions"] if _org_in_scope(d.get("org"))]
+    orgs = [o for o in (_orgs_cache.get("data") or []) if _org_in_scope(o.get("name"))]
+    have = {d["org"] for d in decs}
+    diav = [{"org": o["name"], "org_title": o.get("title"), "items": o.get("diavgeia") or []}
+            for o in orgs if o.get("diavgeia")]
+    without = [{"org": o["name"], "org_title": o.get("title"), "package_count": o.get("package_count", 0),
+                "diavgeia": len(o.get("diavgeia") or [])}
+               for o in orgs if o["name"] not in have]
+    slim = [{k: v for k, v in d.items() if k != "tables"} for d in decs]
+    tot = {k: sum(d.get(k, 0) for d in decs) for k in ("listed", "published", "probable", "missing")}
+    return {
+        "decisions": slim, "diavgeia": diav, "without": without,
+        "summary": {"decisions": len(decs), "orgs_with": len(have), "orgs_total": len(orgs),
+                    "with_csv": sum(1 for d in decs if d.get("has_csv")), **tot},
+        "fetched_at": _decisions_cache.get("fetched_at"), "running": _decisions_running(),
+        "ready": _decisions_cache.get("data") is not None,
+    }
+
+
+@app.route("/api/decisions")
+def decisions_list():
+    _ensure_decisions_overview()
+    return jsonify(_decisions_for_viewer())
+
+
+@app.route("/api/decisions/<name>")
+def decision_detail(name):
+    d = next((x for x in (_decisions_cache.get("data") or {}).get("decisions", []) if x.get("name") == name), None)
+    if d is None or not _org_in_scope(d.get("org")):
+        return jsonify({"error": "Not found"}), 404
+    return jsonify(d)
+
+
+@app.route("/api/decisions/refresh", methods=["POST"])
+def decisions_refresh():
+    denied = _require_superadmin()
+    if denied:
+        return denied
+    if _decisions_running():
+        return jsonify({"started": False, "running": True})
+    threading.Thread(target=lambda: _safe(_do_refresh_decisions), daemon=True).start()
+    return jsonify({"started": True, "running": True})
+
+
 def _attach_decisions(orgs: dict, with_diavgeia: bool = True) -> None:
     """Put `decisions` (portal) and `diavgeia` (Diavgeia) on each org dict. Each
     source fails on its own: a source that is down leaves the other intact.
@@ -2469,6 +2655,7 @@ def _background_loop():
     last_mqa_refresh            = time.time()
     last_pm_refresh             = time.time()
     last_org_snapshot_refresh   = time.time()
+    last_decisions_refresh      = 0.0     # first build soon after boot (cheap enough, read-only)
     while True:
         time.sleep(config.CHECK_INTERVAL_SECONDS)
         try:
@@ -2551,6 +2738,9 @@ def _background_loop():
             except Exception as exc:
                 print(f"[portal-members] refresh error: {exc}")
             last_pm_refresh = time.time()
+        if time.time() - last_decisions_refresh >= _DECISIONS_REFRESH_INTERVAL:
+            _safe(_do_refresh_decisions)
+            last_decisions_refresh = time.time()
         if time.time() - last_org_snapshot_refresh >= _ORG_SNAPSHOT_INTERVAL:
             try:
                 _do_build_org_snapshots()

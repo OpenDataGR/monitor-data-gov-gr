@@ -238,7 +238,7 @@ def test_index_hides_overview_and_flags_the_user(app, ckan):
     _login(c, _scoped())
     html = c.get("/").get_data(as_text=True)
     assert "window.__ORG_SCOPED__ = true;" in html
-    assert 'window.__ALLOWED_TABS__ = ["orgs", "org-analytics", "datasets", "quality", "traffic", "stats", "geo-insights"];' in html
+    assert 'window.__ALLOWED_TABS__ = ["orgs", "org-analytics", "decisions", "datasets", "quality", "traffic", "stats", "geo-insights"];' in html
 
 
 def test_extra_tabs_granted_by_a_superadmin_do_not_widen_the_scope(app, ckan):

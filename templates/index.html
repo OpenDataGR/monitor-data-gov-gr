@@ -614,6 +614,11 @@
             <i class="bi bi-graph-up-arrow"></i><span class="sidebar-label" data-i18n="tab.org_analytics">Organization Analytics</span>
           </button>
         </li>
+        <li class="nav-item">
+          <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-decisions" id="decisionsTabBtn" data-i18n-title="tab.decisions" title="Data decisions">
+            <i class="bi bi-file-earmark-text"></i><span class="sidebar-label" data-i18n="tab.decisions">Data decisions</span>
+          </button>
+        </li>
         <li class="sidebar-divider"></li>
         <li class="nav-item">
           <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-health" id="healthTabBtn" data-i18n-title="tab.health" title="Health">
@@ -1304,6 +1309,44 @@
       </div>
     </div>
 
+    <!-- Data availability decisions -->
+    <div class="tab-pane fade" id="tab-decisions">
+      <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+        <div>
+          <h4 class="mb-0" data-i18n="dec.title">Data availability decisions</h4>
+          <div class="text-muted small" data-i18n="dec.subtitle">Each decision lists the datasets an organization commits to publish. They are matched here to what it has actually published.</div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <span class="text-muted small" id="decUpdated"></span>
+          <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="decRefreshBtn" onclick="refreshDecisions()">
+            <i class="bi bi-arrow-clockwise me-1"></i><span data-i18n="dec.refresh">Refresh</span>
+          </button>
+        </div>
+      </div>
+      <div id="decLoading" class="text-center py-5 d-none"><div class="spinner-border text-primary"></div>
+        <div class="text-muted small mt-2" data-i18n="dec.building">Reading the decisions and matching their datasets... this takes about a minute the first time.</div></div>
+      <div id="decBody" class="d-none">
+        <div class="row g-3 mb-3">
+          <div class="col-lg-8"><div class="row g-3" id="decCards"></div></div>
+          <div class="col-lg-4">
+            <div class="card h-100"><div class="card-body d-flex flex-column align-items-center justify-content-center">
+              <div class="small text-muted mb-1" data-i18n="dec.chart_title">Datasets listed in decisions</div>
+              <div style="position:relative;height:190px;width:100%"><canvas id="decChart"></canvas></div>
+            </div></div>
+          </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+          <input type="search" class="form-control form-control-sm" style="max-width:320px" id="decSearch" data-i18n-ph="dec.search" placeholder="Search organizations or decisions..." oninput="renderDecisions()">
+          <div class="btn-group btn-group-sm" role="group">
+            <button type="button" class="btn btn-outline-primary active" id="decModeWith" onclick="setDecisionsMode('with')" data-i18n="dec.mode_with">Decisions</button>
+            <button type="button" class="btn btn-outline-primary" id="decModeWithout" onclick="setDecisionsMode('without')" data-i18n="dec.mode_without">Organizations without a decision</button>
+            <button type="button" class="btn btn-outline-primary" id="decModeDiav" onclick="setDecisionsMode('diav')" data-i18n="dec.mode_diavgeia">On Diavgeia</button>
+          </div>
+        </div>
+        <div class="card"><div class="table-responsive" id="decTable"></div></div>
+      </div>
+    </div>
+
     <!-- Organization Analytics -->
     <div class="tab-pane fade" id="tab-org-analytics">
       <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
@@ -1934,6 +1977,21 @@
 
 <!-- Org detail modal (was a 440px slide-over: too narrow for the description, dataset list, members and
      quality summary all stacked in one column -- now a wide two-column dialog, same element ids). -->
+<div class="modal fade" tabindex="-1" id="decisionModal" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title" id="decisionModalTitle"></h5>
+          <div class="small text-muted" id="decisionModalSub"></div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="decisionModalBody"></div>
+    </div>
+  </div>
+</div>
+
 <div class="modal fade" tabindex="-1" id="orgDetailPanel" aria-labelledby="orgDetailTitle" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content">
