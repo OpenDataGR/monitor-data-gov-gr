@@ -94,21 +94,22 @@ def main():
         rdf_service_node(a.name)
         return
 
-    link = {"id": res["id"], "access_services": json.dumps([{"data_service_id": service_name(a.name)}])}
+    # the portal wants a LIST OF DICTS here (a JSON string is refused: "Only lists of dicts can be placed against subschema")
+    link = {"id": res["id"], "access_services": [{"data_service_id": service_name(a.name)}]}
     if a.undo:
-        print("\nWOULD CALL   : resource_patch", json.dumps({"id": res["id"], "access_services": ""}))
+        print("\nWOULD CALL   : resource_patch", json.dumps({"id": res["id"], "access_services": []}))
         print("WOULD CALL   : package_delete", json.dumps({"id": service_name(a.name)}))
         if not a.apply:
             print("\nDRY RUN: add --apply to undo.")
             return
         if not token:
             sys.exit("CKAN_SYSADMIN_API_TOKEN is not set")
-        call("resource_patch", {"id": res["id"], "access_services": ""}, token)
+        call("resource_patch", {"id": res["id"], "access_services": []}, token)
         call("package_delete", {"id": service_name(a.name)}, token)
         return
 
     payload = build_payload(pkg, res)
-    print("\nWOULD CALL   : package_create")
+    print("\nWOULD CALL   : package_create (skipped if the record already exists)")
     print(json.dumps(payload, ensure_ascii=False, indent=1))
     print("\nWOULD CALL   : resource_patch", json.dumps(link))
     print("to undo      :", f"python tools/hvd_service_test.py {a.name} --undo --apply")
@@ -117,7 +118,12 @@ def main():
         return
     if not token:
         sys.exit("CKAN_SYSADMIN_API_TOKEN is not set")
-    if call("package_create", payload, token) and call("resource_patch", link, token):
+    exists = requests.get(API + "package_show", params={"id": service_name(a.name)}, timeout=60).json().get("success")
+    if exists:
+        print("the data-service record already exists: not creating it again")
+    elif not call("package_create", payload, token):
+        return
+    if call("resource_patch", link, token):
         print("\nNow re-read the export with --check (the portal may cache it).")
 
 
