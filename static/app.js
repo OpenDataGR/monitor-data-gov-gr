@@ -4124,7 +4124,7 @@ function _byTypeLineHtml(s, withServiceNote = true) {
 
 // ── Who can fix a finding ── Some findings are caused by how the PORTAL exports the data (the contractor list in CLAUDE.md), not by what the
 // organization entered in the dataset form. Those are shown grey with a "portal" tag so an owner can see what is theirs to fix.
-const HVD_PORTAL_EU = new Set(['dataset_no_granular_category', 'api_no_granular_category', 'api_no_endpoint_description']);
+const HVD_PORTAL_EU = new Set(['dataset_no_granular_category', 'api_no_granular_category', 'api_no_endpoint_description', 'api_no_en_title']);
 const HVD_ORG_SPEC = ['no_api_access', 'license_issue', 'publisher_mismatch'];
 const PORTAL_PROP_LOCAL = new Set(['format', 'byteSize', 'mediaType', 'applicableLegislation', 'identifier', 'language', 'algorithm', 'checksumValue', 'checksum']);
 const _isPortalProp = iri => PORTAL_PROP_LOCAL.has(String(iri || '').split(/[#/]/).pop());
