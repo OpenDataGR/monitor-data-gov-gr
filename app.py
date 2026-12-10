@@ -681,6 +681,7 @@ _ORG_SCOPE_ALLOWED = [
     (("GET", "POST"), re.compile(r"^/api/quality/(hvd|dcat|geodcat)-check/mine$")),    # "check all my datasets" (scoped to their organizations)
     (("POST",), re.compile(r"^/api/quality/(hvd|dcat|geodcat)-check/recheck$")),   # re-check one of THEIR datasets (the route verifies the organization)
     (("GET",), re.compile(r"^/api/organizations(/[^/]+)?$")),
+    (("POST",), re.compile(r"^/api/organizations/[^/]+/diavgeia-refresh$")),
     (("GET",), re.compile(r"^/api/matomo/(top-datasets|top-downloads|top-api-calls|dataset-stats|dataset-analytics)$")),
 ]
 
@@ -1926,43 +1927,85 @@ def _diavgeia_get(path: str, params=None):
     return r.json()
 
 
-def _diavgeia_data_decisions(today=None) -> list:
-    """Every data-availability decision on Diavgeia since 2021. The API caps the
-    issue-date range of one query at about six months, so walk 180-day windows."""
+def _diavgeia_windows(today=None):
+    """(from, to) 180-day issue-date windows from 2021 to today."""
     today = today or datetime.now()
-    found, seen = [], set()
-    lo = _DIAVGEIA_FROM
+    out, lo = [], _DIAVGEIA_FROM
     while lo <= today:
         hi = min(lo + timedelta(days=179), today)
-        page = 0
-        while True:
-            d = _diavgeia_get("search.json", {
-                "subject": "\u0394\u03b9\u03ac\u03b8\u03b5\u03c3\u03b7\u03c2 \u0394\u03b5\u03b4\u03bf\u03bc\u03ad\u03bd\u03c9\u03bd",
-                "from_issue_date": lo.strftime("%Y-%m-%d"),
-                "to_issue_date": hi.strftime("%Y-%m-%d"),
-                "from_date": "2020-01-01",
-                "size": 100, "page": page,
-            })
-            rows = d.get("decisions") or []
-            for x in rows:
-                ada = x.get("ada")
-                if (ada and ada not in seen and x.get("decisionTypeId") in _DIAVGEIA_TYPES
-                        and _is_data_decision_subject(x.get("subject"))):
-                    seen.add(ada)
-                    found.append({
-                        "ada": ada, "subject": x.get("subject"),
-                        "org_id": str(x.get("organizationId")),
-                        "issued": x.get("issueDate"),
-                        "url": x.get("documentUrl") or f"https://diavgeia.gov.gr/doc/{ada}",
-                    })
-            if len(rows) < 100:
-                break
-            page += 1
+        out.append((lo, hi))
         lo = hi + timedelta(days=1)
+    return out
+
+
+def _diavgeia_window_decisions(lo, hi, org_id=None) -> list:
+    found, page = [], 0
+    while True:
+        params = {
+            "subject": "\u0394\u03b9\u03ac\u03b8\u03b5\u03c3\u03b7\u03c2 \u0394\u03b5\u03b4\u03bf\u03bc\u03ad\u03bd\u03c9\u03bd",
+            "from_issue_date": lo.strftime("%Y-%m-%d"),
+            "to_issue_date": hi.strftime("%Y-%m-%d"),
+            "from_date": "2020-01-01",
+            "size": 100, "page": page,
+        }
+        if org_id:
+            params["org"] = org_id
+        rows = _diavgeia_get("search.json", params).get("decisions") or []
+        for x in rows:
+            ada = x.get("ada")
+            if (ada and x.get("decisionTypeId") in _DIAVGEIA_TYPES
+                    and _is_data_decision_subject(x.get("subject"))):
+                found.append({
+                    "ada": ada, "subject": x.get("subject"),
+                    "org_id": str(x.get("organizationId")),
+                    "issued": x.get("issueDate"),
+                    "url": x.get("documentUrl") or f"https://diavgeia.gov.gr/doc/{ada}",
+                })
+        if len(rows) < 100:
+            return found
+        page += 1
+
+
+def _diavgeia_data_decisions(today=None, org_id=None, workers=1) -> list:
+    """Every data-availability decision on Diavgeia since 2021 (of one organization
+    when org_id is given). The API caps the issue-date range of one query at about
+    six months, so walk 180-day windows -- `workers` of them at a time."""
+    windows = _diavgeia_windows(today)
+    if workers > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            parts = list(ex.map(lambda w: _diavgeia_window_decisions(w[0], w[1], org_id), windows))
+    else:
+        parts = [_diavgeia_window_decisions(lo, hi, org_id) for lo, hi in windows]
+    found, seen = [], set()
+    for part in parts:
+        for d in part:
+            if d["ada"] not in seen:
+                seen.add(d["ada"])
+                found.append(d)
     return found
 
 
+# Diavgeia's organization register (~5,400 active bodies): name -> id for every body,
+# not only the ones that already have a decision. Fetched at most daily.
+_diavgeia_index = {"fetched": 0.0, "by_label": {}, "label_of": {}}
+
+
+def _diavgeia_org_index() -> dict:
+    if time.time() - _diavgeia_index["fetched"] > _DIAVGEIA_REFRESH_S:
+        orgs = _diavgeia_get("organizations.json", {"status": "active"}).get("organizations") or []
+        _diavgeia_index.update(
+            fetched=time.time(),
+            by_label={_norm_org_text(o.get("label")): str(o["uid"]) for o in orgs if o.get("uid") and o.get("label")},
+            label_of={str(o["uid"]): o.get("label") or "" for o in orgs if o.get("uid")},
+        )
+    return _diavgeia_index
+
+
 def _diavgeia_org_label(org_id: str):
+    known = _diavgeia_index["label_of"].get(org_id)
+    if known:
+        return known
     cache = _diavgeia_cache["orgs"]
     if org_id not in cache:
         try:
@@ -1993,10 +2036,67 @@ def _group_diavgeia_by_org(decisions: list, title_to_slug: dict, label_of) -> tu
 def _refresh_diavgeia(orgs: dict) -> None:
     if time.time() - _diavgeia_cache["fetched"] < _DIAVGEIA_REFRESH_S:
         return
+    try:
+        _diavgeia_org_index()
+    except Exception:
+        app.logger.warning("Diavgeia organization register unavailable; labels one by one")
     title_to_slug = {_norm_org_text(o["title"]): slug for slug, o in orgs.items()}
     decisions = _diavgeia_data_decisions()
     by_org, unmatched = _group_diavgeia_by_org(decisions, title_to_slug, _diavgeia_org_label)
     _diavgeia_cache.update(fetched=time.time(), by_org=by_org, unmatched=unmatched)
+
+
+_DIAVGEIA_ORG_TTL_S = 24 * 3600
+_diavgeia_org_busy: set = set()
+_diavgeia_org_busy_lock = threading.Lock()
+
+
+def _diavgeia_id_for_org(org: dict):
+    """The org's Diavgeia id: stored on it by the background refresh (which loads the
+    ~20 s organization register), else the register if THIS process already has it,
+    else the id of a decision already found for it. Never loads the register here."""
+    if org.get("diavgeia_id"):
+        return org["diavgeia_id"]
+    found = _diavgeia_index["by_label"].get(_norm_org_text(org.get("title")))
+    if found:
+        return found
+    for d in org.get("diavgeia") or []:
+        if d.get("org_id"):
+            return d["org_id"]
+    return None
+
+
+def _refresh_org_diavgeia(slug: str):
+    """Look ONE organization up on Diavgeia now (called when its card opens). Answers
+    from the org's stored result while it is under 24 h old; one lookup per organization
+    at a time. -> (decisions, matched, refreshed)."""
+    data = list(_orgs_cache.get("data") or [])
+    org = next((o for o in data if o.get("name") == slug), None)
+    if org is None:
+        return [], False, False
+    now = time.time()
+    if now - (org.get("diavgeia_checked") or 0) < _DIAVGEIA_ORG_TTL_S:
+        return org.get("diavgeia") or [], True, False
+    with _diavgeia_org_busy_lock:
+        if slug in _diavgeia_org_busy:
+            return org.get("diavgeia") or [], True, False
+        _diavgeia_org_busy.add(slug)
+    try:
+        org_id = _diavgeia_id_for_org(org)
+        if not org_id:
+            return org.get("diavgeia") or [], False, False
+        label = _diavgeia_org_label(org_id)
+        items = [{**d, "org_label": label}
+                 for d in _diavgeia_data_decisions(org_id=org_id, workers=4)]
+        items.sort(key=lambda x: x.get("issued") or 0, reverse=True)
+        data = [dict(o, diavgeia=items, diavgeia_checked=now) if o.get("name") == slug else o
+                for o in (_orgs_cache.get("data") or [])]
+        _orgs_cache["data"] = data
+        _save_orgs_cache(data)
+        return items, True, True
+    finally:
+        with _diavgeia_org_busy_lock:
+            _diavgeia_org_busy.discard(slug)
 
 
 def _attach_decisions(orgs: dict, with_diavgeia: bool = True) -> None:
@@ -2014,11 +2114,20 @@ def _attach_decisions(orgs: dict, with_diavgeia: bool = True) -> None:
             app.logger.exception("Diavgeia decisions refresh failed")
     dv = _diavgeia_cache["by_org"]
     have_dv = _diavgeia_cache["fetched"] > 0
+    prev = {o.get("name"): o for o in (_orgs_cache.get("data") or [])}
     for slug, o in orgs.items():
         if portal is not None:
             o["decisions"] = portal.get(slug, [])
         if have_dv:
             o["diavgeia"] = dv.get(slug, [])
+        o_id = _diavgeia_index["by_label"].get(_norm_org_text(o.get("title")))
+        old = prev.get(slug) or {}
+        if o_id or old.get("diavgeia_id"):
+            o["diavgeia_id"] = o_id or old.get("diavgeia_id")
+        # a lookup made when the card was opened, newer than the bulk walk, is kept
+        if (old.get("diavgeia_checked") or 0) > _diavgeia_cache["fetched"]:
+            o["diavgeia"] = old.get("diavgeia") or []
+            o["diavgeia_checked"] = old["diavgeia_checked"]
 
 
 def _do_refresh_orgs() -> None:
@@ -5815,6 +5924,18 @@ def _norm_org_text(s):
     s = "".join(c for c in s if not unicodedata.combining(c))
     s = re.sub(r"[^\w\s]", " ", s.lower())
     return re.sub(r"\s+", " ", s).strip()
+
+
+@app.route("/api/organizations/<org_name>/diavgeia-refresh", methods=["POST"])
+def organization_diavgeia_refresh(org_name):
+    if not _org_in_scope(org_name):
+        return jsonify({"error": "Forbidden"}), 403
+    try:
+        items, matched, refreshed = _refresh_org_diavgeia(org_name)
+    except Exception as exc:
+        app.logger.warning("Diavgeia lookup for %s failed: %s", org_name, exc)
+        return jsonify({"error": "Diavgeia unavailable"}), 503
+    return jsonify({"diavgeia": items, "matched": matched, "refreshed": refreshed})
 
 
 @app.route("/api/organizations/<org_name>")

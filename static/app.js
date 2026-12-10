@@ -429,6 +429,8 @@ const TRANSLATIONS = {
     'org_detail.decisions_portal': 'On the portal',
     'org_detail.decisions_diavgeia': 'On Diavgeia',
     'org_detail.decisions_none': 'No decision found for this organization yet.',
+    'org_detail.decisions_more': 'Show {n} more',
+    'org_detail.decisions_checking': 'Checking Diavgeia…',
     'org_detail.decisions_diavgeia_hint': 'Matched to this organization by its name; a decision filed under a differently written name is not shown.',
     'orgs.col_status': 'Status',
     'orgs.as': 'as',
@@ -1196,6 +1198,8 @@ const TRANSLATIONS = {
     'org_detail.decisions_portal': 'Στην πύλη',
     'org_detail.decisions_diavgeia': 'Στη Διαύγεια',
     'org_detail.decisions_none': 'Δεν βρέθηκε ακόμη απόφαση για τον φορέα.',
+    'org_detail.decisions_more': 'Εμφάνιση {n} ακόμη',
+    'org_detail.decisions_checking': 'Έλεγχος στη Διαύγεια…',
     'org_detail.decisions_diavgeia_hint': 'Η αντιστοίχιση στον φορέα γίνεται με το όνομά του· απόφαση που έχει αναρτηθεί με διαφορετική γραφή του ονόματος δεν εμφανίζεται.',
     'orgs.col_status': 'Κατάσταση',
     'orgs.as': 'ως',
@@ -8746,7 +8750,7 @@ function openOrgPanel(name) {
   _orgPanel.show();
   fetch(API_BASE + 'api/organizations/' + encodeURIComponent(name))
     .then(r => r.ok ? r.json() : r.json().then(d => Promise.reject(d.error || r.status)))
-    .then(data => renderOrgPanel(data))
+    .then(data => { renderOrgPanel(data); _refreshOrgDiavgeia(name, data); })
     .catch(err => {
       document.getElementById('orgDetailBody').innerHTML =
         `<div class="alert alert-danger mb-0">${t('traffic.failed')}: ${err}</div>`;
@@ -9767,6 +9771,55 @@ async function loadUserActivity(username) {
   }
 }
 
+// ---- Data-availability decisions in the org detail -------------------------
+const _DEC_SHOW = 5;      // rows shown before "show more"
+function _decRow(href, title, when) {
+  return `<div class="list-group-item px-0 py-2">
+    <a href="${esc(href)}" target="_blank" rel="noopener" class="small fw-semibold text-decoration-none"
+       style="word-break:break-word">${esc(title)} <i class="bi bi-box-arrow-up-right"></i></a>
+    ${when ? `<div class="text-muted" style="font-size:.72rem">${when}</div>` : ''}
+  </div>`;
+}
+// A list of rows: the first _DEC_SHOW, the rest behind a "show more" button.
+function _decList(rows, key) {
+  if (rows.length <= _DEC_SHOW) return `<div class="list-group list-group-flush mb-2">${rows.join('')}</div>`;
+  return `<div class="list-group list-group-flush">${rows.slice(0, _DEC_SHOW).join('')}</div>
+    <div class="list-group list-group-flush d-none" id="decMore_${key}">${rows.slice(_DEC_SHOW).join('')}</div>
+    <button type="button" class="btn btn-sm btn-link px-0 mb-2" id="decMoreBtn_${key}"
+      onclick="document.getElementById('decMore_${key}').classList.remove('d-none');this.remove()">
+      ${t('org_detail.decisions_more').replace('{n}', rows.length - _DEC_SHOW)}</button>`;
+}
+function _orgDecisionsHtml(data, checking) {
+  const portal = data.decisions || [], diav = data.diavgeia || [];
+  const head = `<h6 class="fw-semibold mt-4 mb-2"><i class="bi bi-file-earmark-text me-1 text-primary"></i>${t('org_detail.decisions')}</h6>`;
+  let body = '';
+  if (portal.length) {
+    body += `<div class="small text-muted">${t('org_detail.decisions_portal')}</div>`
+      + _decList(portal.map(d => _decRow(d.url, d.title, relativeDate(d.modified))), 'portal');
+  }
+  if (diav.length) {
+    body += `<div class="small text-muted">${t('org_detail.decisions_diavgeia')}</div>`
+      + _decList(diav.map(d => _decRow(d.url, d.subject,
+          (d.issued ? new Date(d.issued).toLocaleDateString('el-GR') : '') + ' · ' + esc(d.ada))), 'diav')
+      + `<div class="text-muted" style="font-size:.72rem">${t('org_detail.decisions_diavgeia_hint')}</div>`;
+  }
+  if (checking) {
+    body += `<div class="text-muted small mt-1"><span class="spinner-border spinner-border-sm me-1"></span>${t('org_detail.decisions_checking')}</div>`;
+  } else if (!portal.length && !diav.length) {
+    body = `<p class="text-muted small">${data.decisions === undefined ? t('orgs.decision_loading') : t('org_detail.decisions_none')}</p>`;
+  }
+  return head + body;
+}
+// Ask the server to look this organization up on Diavgeia (it answers from its
+// own 24 h cache when it can), then redraw just the decisions block.
+function _refreshOrgDiavgeia(name, data) {
+  const box = () => { const b = document.getElementById('orgDecisionsBox'); return b && b.dataset.org === name ? b : null; };
+  fetch(API_BASE + 'api/organizations/' + encodeURIComponent(name) + '/diavgeia-refresh', { method: 'POST' })
+    .then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(res => { data.diavgeia = res.diavgeia || []; if (box()) box().innerHTML = _orgDecisionsHtml(data, false); })
+    .catch(() => { if (box()) box().innerHTML = _orgDecisionsHtml(data, false); });
+}
+
 function renderOrgPanel(data) {
   const org = data.org;
   document.getElementById('orgDetailTitle').textContent = org.title;
@@ -9789,22 +9842,7 @@ function renderOrgPanel(data) {
        </div>`
     : '';
 
-  const _decRow = (href, title, when) => `
-    <div class="list-group-item px-0 py-2">
-      <a href="${esc(href)}" target="_blank" rel="noopener" class="small fw-semibold text-decoration-none"
-         style="word-break:break-word">${esc(title)} <i class="bi bi-box-arrow-up-right"></i></a>
-      ${when ? `<div class="text-muted" style="font-size:.72rem">${when}</div>` : ''}
-    </div>`;
-  const decPortal = data.decisions || [];
-  const decDiav = data.diavgeia || [];
-  const decisionsHtml = `<h6 class="fw-semibold mt-4 mb-2"><i class="bi bi-file-earmark-text me-1 text-primary"></i>${t('org_detail.decisions')}</h6>`
-    + ((decPortal.length || decDiav.length)
-      ? `${decPortal.length ? `<div class="small text-muted">${t('org_detail.decisions_portal')}</div>
-           <div class="list-group list-group-flush mb-2">${decPortal.map(d => _decRow(d.url, d.title, relativeDate(d.modified))).join('')}</div>` : ''}
-         ${decDiav.length ? `<div class="small text-muted">${t('org_detail.decisions_diavgeia')}</div>
-           <div class="list-group list-group-flush">${decDiav.map(d => _decRow(d.url, d.subject, (d.issued ? new Date(d.issued).toLocaleDateString('el-GR') : '') + ' · ' + esc(d.ada))).join('')}</div>
-           <div class="text-muted" style="font-size:.72rem">${t('org_detail.decisions_diavgeia_hint')}</div>` : ''}`
-      : `<p class="text-muted small">${data.decisions === undefined ? t('orgs.decision_loading') : t('org_detail.decisions_none')}</p>`);
+  const decisionsHtml = `<div id="orgDecisionsBox" data-org="${esc(org.name)}">${_orgDecisionsHtml(data, true)}</div>`;
 
   const datasets = data.recent_datasets || [];
   const datasetsHtml = datasets.length

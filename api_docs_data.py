@@ -168,6 +168,8 @@ ROUTES = {
          "desc": "Cached CKAN org list with dataset counts. Each org also carries decisions (the portal's \"decision\" packages: title, url, modified) and diavgeia (data-availability decisions found on Diavgeia, matched by organization name: ada, subject, issued, url); decisions is absent when the portal could not be read. POST forces a refresh."},
         {"methods": ["GET"], "path": "/api/organizations/<org_name>",
          "desc": "Org detail: metadata, 6 most-recent datasets, data-availability decisions (decisions = portal, diavgeia = Diavgeia), members, communications summary."},
+        {"methods": ["POST"], "path": "/api/organizations/<org_name>/diavgeia-refresh",
+         "desc": "Looks one organization up on Diavgeia (called when its card opens; its Diavgeia id is matched by name). Answers from the stored result while it is under 24 h old, otherwise queries Diavgeia (six-month windows, 4 at a time) and stores the result. Returns {diavgeia, matched, refreshed}; 503 if Diavgeia is unreachable. In scope for org-scoped users (own organizations only)."},
         {"methods": ["GET"], "path": "/api/public-orgs",
          "desc": "Cached list of Greek public-sector orgs from HRMS, for org-picker dropdowns."},
     ],

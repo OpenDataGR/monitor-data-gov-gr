@@ -66,3 +66,44 @@ def test_diavgeia_walks_windows_and_filters(monkeypatch):
     assert len(out) == len(calls) and all(d["ada"].startswith("ADA") for d in out)
     assert len(calls) == 3                                  # a year = three 180-day windows
     assert all((datetime.fromisoformat(p["to_issue_date"]) - datetime.fromisoformat(p["from_issue_date"])).days < 183 for p in calls)
+
+
+def _seed_org(monkeypatch, **extra):
+    saved = {}
+    org = {"name": "dimos-x", "title": "Δήμος Χ", **extra}
+    store = {"data": [org, {"name": "other", "title": "Άλλος"}]}
+    class C(dict):
+        pass
+    monkeypatch.setattr(appmod, "_orgs_cache", C(store))
+    monkeypatch.setattr(appmod, "_save_orgs_cache", lambda d: saved.setdefault("d", d))
+    return saved
+
+
+def test_org_refresh_uses_cache_within_a_day(monkeypatch):
+    import time
+    _seed_org(monkeypatch, diavgeia=[{"ada": "OLD"}], diavgeia_checked=time.time() - 60)
+    monkeypatch.setattr(appmod, "_diavgeia_data_decisions", lambda **k: (_ for _ in ()).throw(AssertionError("must not call")))
+    items, matched, refreshed = appmod._refresh_org_diavgeia("dimos-x")
+    assert items == [{"ada": "OLD"}] and matched and not refreshed
+
+
+def test_org_refresh_fetches_when_stale_and_stores(monkeypatch):
+    saved = _seed_org(monkeypatch, diavgeia_id="42")
+    monkeypatch.setattr(appmod, "_diavgeia_org_label", lambda i: "ΔΗΜΟΣ Χ")
+    seen = {}
+    def fake(**k):
+        seen.update(k)
+        return [{"ada": "A", "issued": 1}, {"ada": "B", "issued": 9}]
+    monkeypatch.setattr(appmod, "_diavgeia_data_decisions", fake)
+    items, matched, refreshed = appmod._refresh_org_diavgeia("dimos-x")
+    assert seen == {"org_id": "42", "workers": 4}
+    assert [d["ada"] for d in items] == ["B", "A"] and refreshed and matched
+    stored = next(o for o in saved["d"] if o["name"] == "dimos-x")
+    assert stored["diavgeia_checked"] > 0 and len(stored["diavgeia"]) == 2
+
+
+def test_org_refresh_without_a_diavgeia_match(monkeypatch):
+    _seed_org(monkeypatch)
+    monkeypatch.setattr(appmod, "_diavgeia_index", {"fetched": 0.0, "by_label": {}, "label_of": {}})
+    items, matched, refreshed = appmod._refresh_org_diavgeia("dimos-x")
+    assert (items, matched, refreshed) == ([], False, False)
