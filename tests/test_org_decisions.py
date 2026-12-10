@@ -32,6 +32,10 @@ def test_attach_decisions_sources_fail_independently(monkeypatch):
     def boom(_o): raise RuntimeError("diavgeia down")
     monkeypatch.setattr(appmod, "_refresh_diavgeia", boom)
     monkeypatch.setitem(appmod._diavgeia_cache, "by_org", {})
+    monkeypatch.setitem(appmod._diavgeia_cache, "fetched", 0.0)
+    appmod._attach_decisions(orgs)
+    assert "diavgeia" not in orgs["a"]            # never fetched = unknown, not "none"
+    monkeypatch.setitem(appmod._diavgeia_cache, "fetched", 1.0)
     appmod._attach_decisions(orgs)
     assert len(orgs["a"]["decisions"]) == 1 and orgs["b"]["decisions"] == []
     assert orgs["a"]["diavgeia"] == []
@@ -40,6 +44,7 @@ def test_attach_decisions_sources_fail_independently(monkeypatch):
     monkeypatch.setattr(appmod, "_fetch_portal_decisions", portal_down)
     monkeypatch.setattr(appmod, "_refresh_diavgeia", lambda o: None)
     monkeypatch.setitem(appmod._diavgeia_cache, "by_org", {"b": [{"ada": "X"}]})
+    monkeypatch.setitem(appmod._diavgeia_cache, "fetched", 1.0)
     orgs2 = {"a": {"title": "A"}, "b": {"title": "B"}}
     appmod._attach_decisions(orgs2)
     assert "decisions" not in orgs2["a"]          # unknown, not "none"

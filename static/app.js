@@ -422,6 +422,7 @@ const TRANSLATIONS = {
     'orgs.col_contacts': 'Contacts',
     'orgs.col_decision': 'Data decision',
     'orgs.decision_none': 'none',
+    'orgs.decision_loading': 'Not loaded yet (refreshes every 30 minutes)',
     'orgs.decision_portal': 'Portal',
     'orgs.decision_diavgeia': 'Diavgeia',
     'org_detail.decisions': 'Data availability decisions',
@@ -1188,6 +1189,7 @@ const TRANSLATIONS = {
     'orgs.col_contacts': 'Επαφές',
     'orgs.col_decision': 'Απόφαση διάθεσης',
     'orgs.decision_none': 'καμία',
+    'orgs.decision_loading': 'Δεν έχει φορτωθεί ακόμη (ανανεώνεται κάθε 30 λεπτά)',
     'orgs.decision_portal': 'Πύλη',
     'orgs.decision_diavgeia': 'Διαύγεια',
     'org_detail.decisions': 'Αποφάσεις διάθεσης δεδομένων',
@@ -5516,6 +5518,7 @@ function _orgDecisionCount(o) { return ((o.decisions || []).length) + ((o.diavge
 
 // Two small badges: the portal's own decision packages and Diavgeia postings.
 function _orgDecisionCell(o) {
+  if (o.decisions === undefined && o.diavgeia === undefined) return `<span class="text-muted small" title="${t('orgs.decision_loading')}">…</span>`;
   const p = (o.decisions || []).length, d = (o.diavgeia || []).length;
   if (!p && !d) return `<span class="text-muted small">${t('orgs.decision_none')}</span>`;
   const b = (n, label, cls) => n
@@ -9801,7 +9804,7 @@ function renderOrgPanel(data) {
          ${decDiav.length ? `<div class="small text-muted">${t('org_detail.decisions_diavgeia')}</div>
            <div class="list-group list-group-flush">${decDiav.map(d => _decRow(d.url, d.subject, (d.issued ? new Date(d.issued).toLocaleDateString('el-GR') : '') + ' · ' + esc(d.ada))).join('')}</div>
            <div class="text-muted" style="font-size:.72rem">${t('org_detail.decisions_diavgeia_hint')}</div>` : ''}`
-      : `<p class="text-muted small">${t('org_detail.decisions_none')}</p>`);
+      : `<p class="text-muted small">${data.decisions === undefined ? t('orgs.decision_loading') : t('org_detail.decisions_none')}</p>`);
 
   const datasets = data.recent_datasets || [];
   const datasetsHtml = datasets.length

@@ -1999,22 +1999,26 @@ def _refresh_diavgeia(orgs: dict) -> None:
     _diavgeia_cache.update(fetched=time.time(), by_org=by_org, unmatched=unmatched)
 
 
-def _attach_decisions(orgs: dict) -> None:
+def _attach_decisions(orgs: dict, with_diavgeia: bool = True) -> None:
     """Put `decisions` (portal) and `diavgeia` (Diavgeia) on each org dict. Each
-    source fails on its own: a source that is down leaves the other intact."""
+    source fails on its own: a source that is down leaves the other intact.
+    with_diavgeia=False reuses what Diavgeia returned last time (no slow walk)."""
     try:
         portal = _fetch_portal_decisions()
     except Exception:
         portal = None
-    try:
-        _refresh_diavgeia(orgs)
-    except Exception:
-        app.logger.exception("Diavgeia decisions refresh failed")
+    if with_diavgeia:
+        try:
+            _refresh_diavgeia(orgs)
+        except Exception:
+            app.logger.exception("Diavgeia decisions refresh failed")
     dv = _diavgeia_cache["by_org"]
+    have_dv = _diavgeia_cache["fetched"] > 0
     for slug, o in orgs.items():
         if portal is not None:
             o["decisions"] = portal.get(slug, [])
-        o["diavgeia"] = dv.get(slug, [])
+        if have_dv:
+            o["diavgeia"] = dv.get(slug, [])
 
 
 def _do_refresh_orgs() -> None:
@@ -2076,12 +2080,18 @@ def _do_refresh_orgs() -> None:
     except Exception:
         pass  # partial last_updated data is still useful
 
-    _attach_decisions(orgs)
+    _attach_decisions(orgs, with_diavgeia=False)   # portal decisions now; the slow Diavgeia walk below
 
     _orgs_cache["data"]      = sorted(orgs.values(), key=lambda o: o["package_count"], reverse=True)
     _orgs_cache["fetched_at"] = datetime.now(timezone.utc).isoformat()
     _orgs_cache["enriching"]  = False
     _save_orgs_cache(_orgs_cache["data"])
+
+    # Diavgeia (a long walk, at most daily): attach and save again when it has new data.
+    if time.time() - _diavgeia_cache["fetched"] >= _DIAVGEIA_REFRESH_S:
+        _attach_decisions(orgs, with_diavgeia=True)
+        _orgs_cache["data"] = sorted(orgs.values(), key=lambda o: o["package_count"], reverse=True)
+        _save_orgs_cache(_orgs_cache["data"])
 
 
 # Ordered keyword rules over _norm_org_text(title) -- Greek public-sector org
