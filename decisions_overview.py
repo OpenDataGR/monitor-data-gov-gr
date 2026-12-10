@@ -108,8 +108,13 @@ def match_rows(rows, published) -> None:
     normed = [(norm(p.get("title")), p) for p in published]
     taken = set()
     pending = []
+    first_by_title = {}              # a title listed twice is ONE dataset: later copies share the first one's verdict
     for r in rows:
-        hit = index.get(norm(r["title"]))
+        key = norm(r["title"])
+        if key in first_by_title:
+            continue
+        first_by_title[key] = r
+        hit = index.get(key)
         if hit and hit["name"] not in taken:
             taken.add(hit["name"])
             r["status"], r["match"] = "published", {"name": hit["name"], "title": hit["title"]}
@@ -132,6 +137,12 @@ def match_rows(rows, published) -> None:
             r["status"], r["match"] = "probable", {"name": best["name"], "title": best["title"]}
         else:
             r["status"] = "missing"
+    for r in rows:                   # copies of a title listed more than once
+        first = first_by_title[norm(r["title"])]
+        if first is not r:
+            r["status"], r["duplicate"] = first["status"], True
+            if "match" in first:
+                r["match"] = first["match"]
 
 
 def count_statuses(rows) -> dict:

@@ -33,18 +33,18 @@ def test_only_dataset_listings_are_kept():
 
 
 # ---- matching ---------------------------------------------------------------------------
-def test_matching_exact_probable_missing_and_each_dataset_once():
+def test_matching_exact_probable_missing():
     pub = [{"name": "a", "title": "Στατιστικά Κυκλοφορίας 2025"},
            {"name": "b", "title": "Δημοτικές εκλογές: αποτελέσματα"},
            {"name": "c", "title": "Ύδρευση"}]
     rows = [{"title": "ΣΤΑΤΙΣΤΙΚΑ ΚΥΚΛΟΦΟΡΙΑΣ 2025"},          # same title, other case/accents -> published
             {"title": "Δημοτικές εκλογές αποτελέσματα 2024"},   # close -> probable
             {"title": "Πληθυσμός"},                            # nothing like it -> missing
-            {"title": "Ύδρευση"}, {"title": "Ύδρευση"}]       # the same dataset cannot be matched twice
+            {"title": "Ύδρευση"}, {"title": "Ύδρευση"}]       # a title listed twice is one dataset: both copies share its verdict
     do.match_rows(rows, pub)
-    assert [r["status"] for r in rows] == ["published", "probable", "missing", "published", "missing"]
+    assert [r["status"] for r in rows] == ["published", "probable", "missing", "published", "published"]
     assert rows[0]["match"]["name"] == "a" and rows[1]["match"]["name"] == "b"
-    assert do.count_statuses(rows) == {"listed": 5, "published": 2, "probable": 1, "missing": 2}
+    assert do.count_statuses(rows) == {"listed": 5, "published": 3, "probable": 1, "missing": 1}
 
 
 # ---- the build, with a faked portal ------------------------------------------------------
@@ -140,3 +140,12 @@ def test_refresh_is_superadmin_only(app, seeded, monkeypatch):
     plain = User(email="p@x.gr", is_admin=True, is_superadmin=False); db.session.add(plain); db.session.commit()
     c = app.test_client(); _login(c, plain)
     assert c.post("/api/decisions/refresh").status_code == 403
+
+
+def test_a_title_listed_twice_is_one_dataset_with_one_verdict():
+    pub = [{"name": "a", "title": "Αρχείο Αριστείων"}]
+    rows = [{"title": "ΑΡΧΕΙΟ ΑΡΙΣΤΕΙΩΝ", "format": "ΨΗΦΙΑΚΟ"}, {"title": "Αρχείο Αριστείων", "format": "URL"},
+            {"title": "Άλλο"}, {"title": "άλλο"}]
+    do.match_rows(rows, pub)
+    assert [r["status"] for r in rows] == ["published", "published", "missing", "missing"]
+    assert rows[1]["match"]["name"] == "a" and rows[1]["duplicate"] and "duplicate" not in rows[0]
