@@ -3734,6 +3734,8 @@ async function _pollHvdCheck(attempts = 0) {
     if (data.result) _renderHvdCheck(data.result);
   } catch (e) {
     _resetHvdControls();
+    console.error('HVD result could not be shown', e);
+    show('hvdCheckResults').innerHTML = `<div class="alert alert-danger mb-0">${t('error')} ${esc(e.message || String(e))}</div>`;
   }
 }
 
@@ -4056,7 +4058,8 @@ async function _loadQualityTab() {
       show('hvdCheckResults').innerHTML = _qualityHintHtml('bi-patch-question', 'quality.hvd_hint');
     }
   } catch (e) {
-    show('hvdCheckResults').innerHTML = _qualityHintHtml('bi-patch-question', 'quality.hvd_hint');
+    console.error('HVD tab could not be loaded', e);
+    show('hvdCheckResults').innerHTML = `<div class="alert alert-danger mb-0">${t('error')} ${esc(e.message || String(e))}</div>`;
   }
   _loadDcatTab();
 }
