@@ -63,6 +63,7 @@ class Access:
     sysadmin: bool = False
     organizations: tuple[str, ...] = ()
     reason: str = ""
+    dgo: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -142,7 +143,10 @@ def _ckan_call(action: str, data: dict):
     raise KeycloakError("CKAN could not be asked who you are. Try again in a moment.")
 
 
-def check_ckan_access(keycloak_sub: str) -> Access:
+def check_ckan_access(keycloak_sub: str, is_dgo=None) -> Access:
+    """``is_dgo``: a no-argument callable, given only for a VERIFIED email, that says whether the CRM's own Contacts list this person
+    as a Data Governance Officer. A DGO who is not an organization admin may still sign in, but only to the organizations they
+    belong to in CKAN (any role) -- both facts are required, and the organizations come from CKAN, never from Contacts."""
     if not keycloak_sub:
         raise KeycloakError("The login did not say who you are.")
     name = CKAN_USERNAME_PREFIX + keycloak_sub
@@ -156,6 +160,15 @@ def check_ckan_access(keycloak_sub: str) -> Access:
     except LookupError:
         return Access(False, reason="You have no account in CKAN yet. Sign in to data.gov.gr once, then try again.")
     names = tuple(str(o["name"]) for o in orgs if isinstance(o, dict) and o.get("name"))
+    if not names and is_dgo is not None and is_dgo():
+        try:
+            member_orgs = _ckan_call("organization_list_for_user", {"id": name, "permission": "read"}) or []
+        except LookupError:
+            member_orgs = []
+        names = tuple(str(o["name"]) for o in member_orgs if isinstance(o, dict) and o.get("name"))
+        if names:
+            return Access(True, organizations=names, dgo=True)
+        return Access(False, reason="You are listed as a Data Governance Officer, but you are not a member of any organization in CKAN yet.")
     if not names:
         return Access(False, reason="You are not an administrator of any organization in CKAN.")
     return Access(True, organizations=names)
@@ -176,7 +189,7 @@ def start(session, next_url: str) -> str:
     })
 
 
-def finish(session, params: dict) -> Identity:
+def finish(session, params: dict, is_dgo_email=None) -> Identity:
     """Completes a login. Raises ``KeycloakError`` (``NotAllowed`` for someone CKAN does not vouch for)."""
     tx = session.pop(SESSION_KEY, None)
     if params.get("error"):
@@ -210,7 +223,9 @@ def finish(session, params: dict) -> Identity:
         raise KeycloakError("The login server did not say who you are (no user name).")
     if not email or len(email) > 255:
         raise KeycloakError("The login server did not give an email address for your account.")
-    access = check_ckan_access(str(ident["sub"]))
+    # Contacts are matched by email, so only an email the login server vouches for may count as one.
+    dgo = (lambda: bool(is_dgo_email(email))) if (is_dgo_email and ident.get("email_verified") is True) else None
+    access = check_ckan_access(str(ident["sub"]), dgo)
     if not access.allowed:
         raise NotAllowed(username, access.reason)
     full_name = str(ident.get("name") or " ".join(filter(None, [ident.get("given_name"), ident.get("family_name")]))).strip()

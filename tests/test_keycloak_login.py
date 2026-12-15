@@ -31,6 +31,7 @@ class _FakeHttp:
         self.id_token_claims = {}
         self.ckan = {}            # action -> result | "notfound"
         self.ckan_down = False
+        self.by_permission = {}     # organization_list_for_user result per permission asked for
         self.nonce = None
 
     def get(self, url, **kw):
@@ -45,6 +46,9 @@ class _FakeHttp:
         if self.ckan_down:
             raise keycloak_auth.requests.ConnectionError("down")
         result = self.ckan.get(action)
+        perm = (kw.get("json") or {}).get("permission")
+        if action == "organization_list_for_user" and perm in self.by_permission:
+            result = self.by_permission[perm]
         if result == "notfound":
             return _Resp({"success": False, "error": {"__type": "Not Found Error"}})
         return _Resp({"success": True, "result": result})
@@ -173,3 +177,47 @@ def test_logout_ends_keycloak_session(app, kc):
     _login(c, kc)
     r = c.get("/logout")
     assert r.headers["Location"].startswith(ISSUER + "/logout") and "id_token_hint=" in r.headers["Location"]
+
+
+def _dgo_contact(email="maria@example.gr", ctype="Data Governance Officer"):
+    from models import OrgContact
+    db.session.add(OrgContact(org_code="X1", org_label="Org X", first_name="Maria", last_name="P", email=email, contact_type=ctype))
+    db.session.commit()
+
+
+def test_dgo_who_is_only_a_ckan_member_can_sign_in_scoped_to_their_orgs(app, kc):
+    _dgo_contact()
+    kc.by_permission = {"admin": [], "read": [{"name": "member-org"}]}
+    c = app.test_client()
+    r = _login(c, kc)
+    assert r.status_code == 302
+    u = User.query.one()
+    assert u.org_scoped and not u.is_admin and json.loads(u.ckan_orgs) == ["member-org"]
+
+
+def test_dgo_without_ckan_membership_is_refused_with_a_clear_reason(app, kc):
+    _dgo_contact()
+    kc.by_permission = {"admin": [], "read": []}
+    r = _login(app.test_client(), kc)
+    assert "not a member of any organization" in r.get_data(as_text=True) and User.query.count() == 0
+
+
+def test_a_ckan_member_who_is_not_a_dgo_contact_is_still_refused(app, kc):
+    _dgo_contact(ctype="Org Editor")                       # a contact, but not a DGO
+    kc.by_permission = {"admin": [], "read": [{"name": "member-org"}]}
+    r = _login(app.test_client(), kc)
+    assert "not an administrator" in r.get_data(as_text=True) and User.query.count() == 0
+
+
+def test_dgo_needs_a_verified_email(app, kc):
+    _dgo_contact()
+    kc.by_permission = {"admin": [], "read": [{"name": "member-org"}]}
+    kc.id_token_claims["email_verified"] = False           # someone could claim the DGO's address
+    r = _login(app.test_client(), kc)
+    assert "not an administrator" in r.get_data(as_text=True) and User.query.count() == 0
+
+
+def test_org_admin_path_is_unchanged_and_asks_for_admin_only(app, kc):
+    kc.by_permission = {"admin": [{"name": "admin-org"}], "read": [{"name": "admin-org"}, {"name": "other"}]}
+    _login(app.test_client(), kc)
+    assert json.loads(User.query.one().ckan_orgs) == ["admin-org"]

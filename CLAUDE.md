@@ -153,6 +153,7 @@ button on `login.html`. **Off until `KEYCLOAK_ISSUER`, `KEYCLOAK_CLIENT_ID`,
   CKAN **sysadmin** or an **org admin** (`organization_list_for_user`
   with `permission=admin`) gets in; fails closed if CKAN is unreachable.
   The CKAN user is `user_<Keycloak sub>`, never matched by name.
+- **Data Governance Officers (DGOs) may sign in too (2026-12-15).** Not an org admin, but the (Keycloak-VERIFIED) email is a CRM Contacts entry whose `contact_type` includes `Data Governance Officer` (`_email_is_dgo`) AND CKAN says the person is a MEMBER (any role, `organization_list_for_user` with `permission=read`) of at least one organization: they become an org-scoped user for exactly those CKAN organizations, never read from Contacts (the HRMS-title matching is fuzzy, a wrong match would expose another organization). Both conditions are required; an unverified email never counts; a DGO with no CKAN membership gets a specific refusal. Same read-only tabs as an org admin (`_ORG_SCOPED_TABS`). `tests/test_keycloak_login.py` (DGO cases). NOT yet tried with a real DGO.
 - New CRM user: sysadmin -> `is_admin`+`is_superadmin`; org admin -> an
   org-scoped user (see "Org-scoped users" below). Existing user with the same email is **linked** (`User.ckan_sub`)
   and keeps their roles untouched -- but only if Keycloak says

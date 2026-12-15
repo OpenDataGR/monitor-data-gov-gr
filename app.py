@@ -1223,13 +1223,24 @@ def _keycloak_user_for(ident):
     return user
 
 
+def _email_is_dgo(email):
+    """True when the Contacts directory lists this (already verified) email as a Data Governance Officer."""
+    e = (email or "").strip().lower()
+    if not e:
+        return False
+    for c in OrgContact.query.filter(db.func.lower(OrgContact.email) == e).all():
+        if "Data Governance Officer" in [t.strip() for t in (c.contact_type or "").split(",")]:
+            return True
+    return False
+
+
 @app.route("/auth/callback")
 @limiter.limit("20 per minute")
 def keycloak_callback():
     if not keycloak_auth.enabled():
         return redirect(url_for("login"))
     try:
-        ident = keycloak_auth.finish(session, freq.args)
+        ident = keycloak_auth.finish(session, freq.args, is_dgo_email=_email_is_dgo)
         user = _keycloak_user_for(ident)
     except keycloak_auth.KeycloakError as exc:
         db.session.rollback()
