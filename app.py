@@ -1223,45 +1223,46 @@ def _keycloak_user_for(ident):
     return user
 
 
-# Contacts types that only repeat a portal (CKAN) role are not offered here: the org-admin switch and the any-member switch already cover them.
-_PORTAL_ROLE_CONTACT_TYPES = ("Org Administrator", "Org Editor", "Org Member")
+# The roles (CKAN capacities) the portal has, as the CRM already knows them (see _PORTAL_ROLE_I18N_KEY in app.js, role_rank below).
+# Anything else CKAN reports later is offered too (discovered from the portal-members cache). Not Contacts types.
+_PORTAL_ROLES = ("central_admin", "admin", "editor", "dgo", "member")
+_SIGNIN_DEFAULT_ROLES = ["admin", "dgo"]
 
 
-def _signin_contact_types():
-    return [t for t in _CONTACT_TYPE_VALUES if t not in _PORTAL_ROLE_CONTACT_TYPES]
-
-
-_SIGNIN_DEFAULTS = {"org_admins": True, "contact_types": ["Data Governance Officer"], "any_member": False}
+def _signin_role_options():
+    seen = {(m.get("capacity") or "").strip().lower() for m in ((_pm_cache["data"] or {}).get("members") or [])}
+    extra = sorted(c for c in seen if c and c not in _PORTAL_ROLES and c != "user")
+    return list(_PORTAL_ROLES) + extra
 
 
 def _signin_policy():
-    """Who may sign in with a data.gov.gr account, beyond sysadmins (who always may). Editable by a superadmin
-    (/api/admin/signin-policy); unreadable or missing settings fall back to the defaults."""
-    out = {"org_admins": True, "contact_types": list(_SIGNIN_DEFAULTS["contact_types"]), "any_member": False}
+    """Which portal roles may sign in with a data.gov.gr account, beyond sysadmins (who always may). Editable by a superadmin
+    (/api/admin/signin-policy); missing or unreadable settings fall back to the defaults."""
     try:
         row = db.session.get(AppSetting, "signin_policy")
         raw = json.loads(row.value) if row and row.value else {}
     except Exception:
-        return out
-    if isinstance(raw.get("org_admins"), bool):
-        out["org_admins"] = raw["org_admins"]
-    if isinstance(raw.get("any_member"), bool):
-        out["any_member"] = raw["any_member"]
-    if isinstance(raw.get("contact_types"), list):
-        out["contact_types"] = [t for t in raw["contact_types"] if t in _signin_contact_types()]
+        return {"roles": list(_SIGNIN_DEFAULT_ROLES)}
+    roles = raw.get("roles") if isinstance(raw, dict) else None
+    if not isinstance(roles, list):
+        return {"roles": list(_SIGNIN_DEFAULT_ROLES)}
+    return {"roles": [r for r in roles if isinstance(r, str)]}
+
+
+def _signin_role_orgs(ckan_username):
+    """{role: [CKAN org slugs]} for one CKAN account, from the portal-members cache (the same organization_show data the Contacts tab
+    shows: it is what reports a member's role). None while that cache is empty (a fetch is started): the login then fails closed.
+    Membership changes apply once the cache refreshes (every 2 hours)."""
+    data = _pm_cache["data"]
+    if not data:
+        if not _pm_cache["loading"]:
+            threading.Thread(target=_do_fetch_portal_members, daemon=True).start()
+        return None
+    out = {}
+    for m in data.get("members") or []:
+        if m.get("username") == ckan_username and m.get("org_name") and (m.get("state") or "active") == "active":
+            out.setdefault((m.get("capacity") or "").strip().lower(), []).append(m["org_name"])
     return out
-
-
-def _email_has_contact_type(email, types):
-    """True when the Contacts directory lists this (already verified) email under one of ``types``."""
-    e = (email or "").strip().lower()
-    wanted = set(types or [])
-    if not e or not wanted:
-        return False
-    for c in OrgContact.query.filter(db.func.lower(OrgContact.email) == e).all():
-        if wanted & {t.strip() for t in (c.contact_type or "").split(",")}:
-            return True
-    return False
 
 
 @app.route("/api/admin/signin-policy", methods=["GET", "POST"])
@@ -1269,21 +1270,20 @@ def signin_policy_api():
     err = _require_superadmin()
     if err:
         return err
+    options = _signin_role_options()
     if freq.method == "POST":
         body = freq.get_json(silent=True) or {}
-        types = body.get("contact_types", [])
-        if not isinstance(body.get("org_admins"), bool) or not isinstance(body.get("any_member"), bool) \
-                or not isinstance(types, list) or any(t not in _signin_contact_types() for t in types):
-            return jsonify({"error": "org_admins and any_member must be true/false and contact_types a list of known contact types"}), 400
-        value = json.dumps({"org_admins": body["org_admins"], "any_member": body["any_member"],
-                            "contact_types": sorted(set(types), key=types.index)})
+        roles = body.get("roles")
+        if not isinstance(roles, list) or any(r not in options for r in roles):
+            return jsonify({"error": "roles must be a list of portal roles", "role_options": options}), 400
+        value = json.dumps({"roles": sorted(set(roles), key=roles.index)})
         row = db.session.get(AppSetting, "signin_policy") or AppSetting(key="signin_policy")
         row.value, row.updated_by_user_id = value, session.get("user_id")
         row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
         db.session.add(row)
         db.session.commit()
         app.logger.warning("sign-in policy changed by user %s: %s", session.get("user_id"), value)
-    return jsonify({"policy": _signin_policy(), "contact_type_options": _signin_contact_types()})
+    return jsonify({"policy": _signin_policy(), "role_options": options})
 
 
 @app.route("/auth/callback")
@@ -1292,10 +1292,7 @@ def keycloak_callback():
     if not keycloak_auth.enabled():
         return redirect(url_for("login"))
     try:
-        pol = _signin_policy()
-        ident = keycloak_auth.finish(session, freq.args, policy={
-            "org_admins": pol["org_admins"], "any_member": pol["any_member"],
-            "contact_check": (lambda e: _email_has_contact_type(e, pol["contact_types"])) if pol["contact_types"] else None})
+        ident = keycloak_auth.finish(session, freq.args, policy={"roles": _signin_policy()["roles"], "role_orgs": _signin_role_orgs})
         user = _keycloak_user_for(ident)
     except keycloak_auth.KeycloakError as exc:
         db.session.rollback()

@@ -72,6 +72,14 @@ def kc(monkeypatch):
     return fake
 
 
+_CKAN_NAME = keycloak_auth.CKAN_USERNAME_PREFIX + "abc"
+
+
+def _members(rows):
+    """What the portal-members cache holds (the organization_show data that reports each member's role)."""
+    appmod._pm_cache["data"] = {"members": [{"state": "active", **r} for r in rows], "total": len(rows), "unmatched": []}
+
+
 def _login(client, kc, state_override=None):
     r = client.get("/login/keycloak")
     assert r.status_code == 302
@@ -129,9 +137,10 @@ def test_unverified_email_not_linked_to_existing_user(app, kc):
 
 def test_plain_ckan_member_refused(app, kc):
     kc.ckan["organization_list_for_user"] = []
+    _members([{"username": _CKAN_NAME, "org_name": "o1", "capacity": "member"}])
     c = app.test_client()
     r = _login(c, kc)
-    assert r.status_code == 200 and "not an administrator" in r.get_data(as_text=True)
+    assert r.status_code == 200 and "not one of those allowed" in r.get_data(as_text=True)
     assert User.query.count() == 0
     with c.session_transaction() as s:
         assert "user_id" not in s
@@ -179,54 +188,10 @@ def test_logout_ends_keycloak_session(app, kc):
     assert r.headers["Location"].startswith(ISSUER + "/logout") and "id_token_hint=" in r.headers["Location"]
 
 
-def _dgo_contact(email="maria@example.gr", ctype="Data Governance Officer"):
-    from models import OrgContact
-    db.session.add(OrgContact(org_code="X1", org_label="Org X", first_name="Maria", last_name="P", email=email, contact_type=ctype))
-    db.session.commit()
+# ---- who may sign in is a superadmin setting: PORTAL ROLES (CKAN capacities), not Contacts -----------------------------------
 
-
-def test_dgo_who_is_only_a_ckan_member_can_sign_in_scoped_to_their_orgs(app, kc):
-    _dgo_contact()
-    kc.by_permission = {"admin": [], "read": [{"name": "member-org"}]}
-    c = app.test_client()
-    r = _login(c, kc)
-    assert r.status_code == 302
-    u = User.query.one()
-    assert u.org_scoped and not u.is_admin and json.loads(u.ckan_orgs) == ["member-org"]
-
-
-def test_dgo_without_ckan_membership_is_refused_with_a_clear_reason(app, kc):
-    _dgo_contact()
-    kc.by_permission = {"admin": [], "read": []}
-    r = _login(app.test_client(), kc)
-    assert "not a member of any organization" in r.get_data(as_text=True) and User.query.count() == 0
-
-
-def test_a_ckan_member_who_is_not_a_dgo_contact_is_still_refused(app, kc):
-    _dgo_contact(ctype="Org Editor")                       # a contact, but not a DGO
-    kc.by_permission = {"admin": [], "read": [{"name": "member-org"}]}
-    r = _login(app.test_client(), kc)
-    assert "not an administrator" in r.get_data(as_text=True) and User.query.count() == 0
-
-
-def test_dgo_needs_a_verified_email(app, kc):
-    _dgo_contact()
-    kc.by_permission = {"admin": [], "read": [{"name": "member-org"}]}
-    kc.id_token_claims["email_verified"] = False           # someone could claim the DGO's address
-    r = _login(app.test_client(), kc)
-    assert "not an administrator" in r.get_data(as_text=True) and User.query.count() == 0
-
-
-def test_org_admin_path_is_unchanged_and_asks_for_admin_only(app, kc):
-    kc.by_permission = {"admin": [{"name": "admin-org"}], "read": [{"name": "admin-org"}, {"name": "other"}]}
-    _login(app.test_client(), kc)
-    assert json.loads(User.query.one().ckan_orgs) == ["admin-org"]
-
-
-# ---- who may sign in is a superadmin setting (/api/admin/signin-policy) ----------------------------------------------------
-
-def _policy(c, **body):
-    return c.post("/api/admin/signin-policy", json={"org_admins": True, "any_member": False, "contact_types": ["Data Governance Officer"], **body})
+def _policy(c, roles):
+    return c.post("/api/admin/signin-policy", json={"roles": roles})
 
 
 def _superadmin_client(app):
@@ -241,58 +206,77 @@ def _superadmin_client(app):
 
 
 @pytest.fixture
-def _open_csrf(monkeypatch):
+def _open(monkeypatch):
     monkeypatch.setattr(appmod.csrf, "protect", lambda **kw: None)
+    monkeypatch.setattr(appmod, "_do_fetch_portal_members", lambda: None)     # never a real fetch from a test
 
 
-def test_policy_defaults_and_superadmin_only(app, _open_csrf):
-    assert appmod._signin_policy() == {"org_admins": True, "contact_types": ["Data Governance Officer"], "any_member": False}
-    c = app.test_client()
-    with c.session_transaction() as s:
-        s.update(user_id=99, is_admin=True, is_superadmin=False)
-    assert c.get("/api/admin/signin-policy").status_code == 403 and _policy(c).status_code == 403
+@pytest.fixture(autouse=True)
+def _clean_members_cache():
+    appmod._pm_cache["data"] = None
+    yield
+    appmod._pm_cache["data"] = None
 
 
-def test_policy_save_validate_and_read_back(app, _open_csrf):
+def test_defaults_options_and_superadmin_only(app, _open):
+    assert appmod._signin_policy() == {"roles": ["admin", "dgo"]}
     c = _superadmin_client(app)
-    r = _policy(c, org_admins=False, any_member=True, contact_types=["Data Steward"])
-    assert r.status_code == 200 and r.get_json()["policy"] == {"org_admins": False, "any_member": True, "contact_types": ["Data Steward"]}
-    assert appmod._signin_policy()["contact_types"] == ["Data Steward"]
-    assert "Data Steward" in c.get("/api/admin/signin-policy").get_json()["contact_type_options"]
-    assert _policy(c, contact_types=["Hacker"]).status_code == 400
-    assert c.post("/api/admin/signin-policy", json={"org_admins": "yes"}).status_code == 400
+    _members([{"username": "u", "org_name": "o", "capacity": "data_steward"}])          # a role the portal adds later is offered
+    opts = c.get("/api/admin/signin-policy").get_json()["role_options"]
+    assert opts[:5] == ["central_admin", "admin", "editor", "dgo", "member"] and "data_steward" in opts
+    plain = app.test_client()
+    with plain.session_transaction() as s:
+        s.update(user_id=99, is_admin=True, is_superadmin=False)
+    assert plain.get("/api/admin/signin-policy").status_code == 403 and _policy(plain, ["admin"]).status_code == 403
 
 
-def test_turning_org_admins_off_refuses_them_but_never_sysadmins(app, kc, _open_csrf):
-    _policy(_superadmin_client(app), org_admins=False, contact_types=[])
-    kc.ckan["organization_list_for_user"] = [{"name": "some-org"}]
-    r = _login(app.test_client(), kc)
-    assert "not allowed to sign in" in r.get_data(as_text=True) and User.query.filter_by(email="maria@example.gr").count() == 0
+def test_save_validates_against_the_portal_roles(app, _open):
+    c = _superadmin_client(app)
+    assert _policy(c, ["admin", "editor"]).get_json()["policy"] == {"roles": ["admin", "editor"]}
+    assert appmod._signin_policy() == {"roles": ["admin", "editor"]}
+    assert _policy(c, ["Data Steward"]).status_code == 400          # a Contacts type, not a portal role
+    assert _policy(c, "admin").status_code == 400
+
+
+def test_a_dgo_signs_in_scoped_to_the_organizations_where_they_hold_the_role(app, kc, _open):
+    kc.ckan["organization_list_for_user"] = []
+    _members([{"username": _CKAN_NAME, "org_name": "dgo-org", "capacity": "dgo"},
+              {"username": _CKAN_NAME, "org_name": "just-member-org", "capacity": "member"},
+              {"username": "someone-else", "org_name": "other-org", "capacity": "dgo"}])
+    assert _login(app.test_client(), kc).status_code == 302
+    u = User.query.one()
+    assert u.org_scoped and not u.is_admin and json.loads(u.ckan_orgs) == ["dgo-org"]
+
+
+def test_a_role_that_is_not_allowed_is_refused_and_can_be_allowed(app, kc, _open):
+    kc.ckan["organization_list_for_user"] = []
+    _members([{"username": _CKAN_NAME, "org_name": "o1", "capacity": "editor"}])
+    boss = _superadmin_client(app)
+    assert "not one of those allowed" in _login(app.test_client(), kc).get_data(as_text=True) and User.query.count() == 1   # only the boss
+    _policy(boss, ["admin", "dgo", "editor"])
+    assert _login(app.test_client(), kc).status_code == 302
+    _policy(boss, ["admin"])                                                 # and withdrawn again
+    User.query.filter_by(email="maria@example.gr").delete()
+    db.session.commit()
+    assert "not an administrator" in _login(app.test_client(), kc).get_data(as_text=True)
+
+
+def test_members_list_still_loading_fails_closed(app, kc, _open):
+    kc.ckan["organization_list_for_user"] = []
+    r = _login(app.test_client(), kc)                                       # cache empty
+    assert "still loading" in r.get_data(as_text=True) and User.query.count() == 0
+
+
+def test_unticking_admin_stops_org_admins_but_never_sysadmins(app, kc, _open):
+    _policy(_superadmin_client(app), ["dgo"])
+    kc.ckan["organization_list_for_user"] = [{"name": "admin-org"}]
+    _members([])
+    assert "not one of those allowed" in _login(app.test_client(), kc).get_data(as_text=True)
     kc.ckan["user_show"] = {"state": "active", "sysadmin": True}
     assert _login(app.test_client(), kc).status_code == 302
 
 
-def test_a_chosen_contact_type_and_the_any_member_switch(app, kc, _open_csrf):
-    boss = _superadmin_client(app)
-    kc.by_permission = {"admin": [], "read": [{"name": "member-org"}]}
-    _dgo_contact(ctype="Data Steward")
-    assert "not an administrator" in _login(app.test_client(), kc).get_data(as_text=True)        # default: only DGOs
-    _policy(boss, contact_types=["Data Governance Officer", "Data Steward"])
-    assert _login(app.test_client(), kc).status_code == 302                                        # steward now allowed
-    User.query.filter_by(email="maria@example.gr").delete()
-    db.session.commit()
-    from models import OrgContact
-    OrgContact.query.delete()
-    db.session.commit()
-    _policy(boss, contact_types=[])                                                                # no contact needed ...
-    assert "not an administrator" in _login(app.test_client(), kc).get_data(as_text=True)
-    _policy(boss, contact_types=[], any_member=True)                                               # ... unless everyone is allowed
-    assert _login(app.test_client(), kc).status_code == 302
-
-
-def test_contact_types_that_repeat_portal_roles_are_not_offered(app, _open_csrf):
-    c = _superadmin_client(app)
-    opts = c.get("/api/admin/signin-policy").get_json()["contact_type_options"]
-    assert "Data Governance Officer" in opts and "Data Steward" in opts
-    assert not {"Org Administrator", "Org Editor", "Org Member"} & set(opts)
-    assert _policy(c, contact_types=["Org Editor"]).status_code == 400
+def test_only_active_memberships_count(app, kc, _open):
+    kc.ckan["organization_list_for_user"] = []
+    _members([{"username": _CKAN_NAME, "org_name": "o1", "capacity": "dgo", "state": "pending"}])
+    assert "not one of those allowed" in _login(app.test_client(), kc).get_data(as_text=True)

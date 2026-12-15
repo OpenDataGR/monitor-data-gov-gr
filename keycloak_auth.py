@@ -146,16 +146,15 @@ def _ckan_call(action: str, data: dict):
 def check_ckan_access(keycloak_sub: str, policy=None) -> Access:
     """Who may sign in is decided by CKAN plus ``policy`` (set by a superadmin, see app._signin_policy):
     - a CKAN sysadmin: always;
-    - an organization admin: when ``policy["org_admins"]`` (default on), for the organizations they administer;
-    - anyone who is a MEMBER (any role) of an organization: when ``policy["any_member"]``, or when ``policy["contact_check"]``
-      (a no-argument callable, given only for a VERIFIED email) says the CRM's Contacts list them under an allowed role
-      (e.g. Data Governance Officer). Their organizations always come from CKAN, never from Contacts."""
+    - ``policy["roles"]`` (default only ``admin``): the person holds one of these ROLES (CKAN capacities: admin, editor, member,
+      dgo, central_admin, ...) in at least one organization; they see only the organizations where they hold an allowed role.
+    ``admin`` is asked of CKAN live (``organization_list_for_user``); the other roles come from ``policy["role_orgs"]``, a callable
+    ``ckan_username -> {capacity: [org slugs]}`` (or None while that data is still loading, which fails closed)."""
     if not keycloak_sub:
         raise KeycloakError("The login did not say who you are.")
     policy = policy or {}
-    org_admins = policy.get("org_admins", True)
-    any_member = bool(policy.get("any_member", False))
-    contact_check = policy.get("contact_check")
+    roles = {str(r).lower() for r in policy.get("roles", ["admin"])}
+    role_orgs = policy.get("role_orgs")
     name = CKAN_USERNAME_PREFIX + keycloak_sub
     try:
         user = _ckan_call("user_show", {"id": name})
@@ -163,21 +162,23 @@ def check_ckan_access(keycloak_sub: str, policy=None) -> Access:
             return Access(False, reason="Your CKAN account is not active.")
         if user.get("sysadmin"):
             return Access(True, sysadmin=True)
-        if org_admins:
+        if "admin" in roles:
             orgs = _ckan_call("organization_list_for_user", {"id": name, "permission": "admin"}) or []
             names = tuple(str(o["name"]) for o in orgs if isinstance(o, dict) and o.get("name"))
             if names:
                 return Access(True, organizations=names)
-        widen = any_member or (contact_check is not None and bool(contact_check()))
-        if widen:
-            member_orgs = _ckan_call("organization_list_for_user", {"id": name, "permission": "read"}) or []
-            names = tuple(str(o["name"]) for o in member_orgs if isinstance(o, dict) and o.get("name"))
-            if names:
-                return Access(True, organizations=names, dgo=not any_member)
-            return Access(False, reason="You are not a member of any organization in CKAN yet.")
     except LookupError:
         return Access(False, reason="You have no account in CKAN yet. Sign in to data.gov.gr once, then try again.")
-    if not org_admins:
+    others = roles - {"admin"}
+    if others and role_orgs is not None:
+        by_role = role_orgs(name)
+        if by_role is None:
+            raise KeycloakError("The list of organization members is still loading. Please try again in a few minutes.")
+        names = tuple(sorted({org for role in others for org in by_role.get(role, [])}))
+        if names:
+            return Access(True, organizations=names, dgo=True)
+        return Access(False, reason="Your role in your organization is not one of those allowed to sign in to this application.")
+    if "admin" not in roles:
         return Access(False, reason="Your role is not allowed to sign in to this application.")
     return Access(False, reason="You are not an administrator of any organization in CKAN.")
 
@@ -231,10 +232,6 @@ def finish(session, params: dict, policy=None) -> Identity:
         raise KeycloakError("The login server did not say who you are (no user name).")
     if not email or len(email) > 255:
         raise KeycloakError("The login server did not give an email address for your account.")
-    # Contacts are matched by email, so only an email the login server vouches for may count.
-    policy = dict(policy or {})
-    check = policy.get("contact_check")
-    policy["contact_check"] = (lambda: bool(check(email))) if (check and ident.get("email_verified") is True) else None
     access = check_ckan_access(str(ident["sub"]), policy)
     if not access.allowed:
         raise NotAllowed(username, access.reason)

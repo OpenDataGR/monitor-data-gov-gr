@@ -492,17 +492,9 @@
                 <input class="form-check-input" type="checkbox" checked disabled id="signinSysadmins">
                 <label class="form-check-label" for="signinSysadmins" data-i18n="admin.signin_sysadmins">Portal sysadmins (always allowed, cannot be turned off)</label>
               </div>
-              <div class="form-check mb-3">
-                <input class="form-check-input" type="checkbox" id="signinOrgAdmins">
-                <label class="form-check-label" for="signinOrgAdmins" data-i18n="admin.signin_org_admins">Organization admins (their own organizations)</label>
-              </div>
-              <div class="mb-1 fw-semibold small" data-i18n="admin.signin_contact_types">Also members of an organization who are listed in Contacts as:</div>
-              <p class="text-muted small mb-2" data-i18n="admin.signin_contact_hint">Needs a verified email that matches the Contacts entry, and membership (any role) of the organization in the portal.</p>
-              <div id="signinContactTypes" class="mb-3"></div>
-              <div class="form-check mb-3">
-                <input class="form-check-input" type="checkbox" id="signinAnyMember">
-                <label class="form-check-label" for="signinAnyMember" data-i18n="admin.signin_any_member">Every member of an organization in the portal, whatever their role or Contacts entry (wide: includes all editors and members)</label>
-              </div>
+              <div class="mb-1 fw-semibold small" data-i18n="admin.signin_roles">Portal roles that may sign in</div>
+              <p class="text-muted small mb-2" data-i18n="admin.signin_roles_hint">The role is the one the person holds in an organization in the portal. They see only the organizations where they hold an allowed role.</p>
+              <div id="signinRoles" class="mb-3"></div>
               <div><button type="button" class="btn btn-primary btn-sm" onclick="saveSigninPolicy()"><i class="bi bi-check2 me-1"></i><span data-i18n="admin.signin_save">Save</span></button>
               <span id="signinResult" class="ms-2 small"></span></div>
             </div>
@@ -989,10 +981,10 @@
         'admin.signin_title': 'Who can sign in with a data.gov.gr account',
         'admin.signin_desc': 'Applies to the "Sign in with data.gov.gr" button. Everyone sees only the organizations they belong to in the portal. A change applies at each person\'s next sign-in; people already signed in keep their session.',
         'admin.signin_sysadmins': 'Portal sysadmins (always allowed, cannot be turned off)',
-        'admin.signin_org_admins': 'Organization admins in the portal (they see their own organizations)',
-        'admin.signin_contact_types': 'Also members of an organization who are listed in Contacts with this role:',
-        'admin.signin_contact_hint': 'Needs a verified email that matches the Contacts entry, and membership (any role) of the organization in the portal.',
-        'admin.signin_any_member': 'Every member of an organization in the portal, whatever their role or Contacts entry (wide: includes all editors and members, so the roles above are not needed)',
+        'admin.signin_roles': 'Portal roles that may sign in',
+        'admin.signin_roles_hint': 'The role is the one the person holds in an organization in the portal. They see only the organizations where they hold an allowed role. A change in someone\'s portal role applies after the member list refreshes (up to 2 hours) and at their next sign-in.',
+        'admin.signin_role_central_admin': 'Central Administrator (Κεντρικός Διαχειριστής)', 'admin.signin_role_admin': 'Organization Administrator',
+        'admin.signin_role_editor': 'Editor', 'admin.signin_role_dgo': 'Data Governance Officer (DGO)', 'admin.signin_role_member': 'Member',
         'admin.signin_save': 'Save', 'admin.signin_saved': 'Saved. It applies at each person\'s next sign-in.',
         'admin.org_classifications_title': 'Organization Classifications',
         'admin.org_classifications_desc': "Peer-group category used by Organization Analytics benchmarking (ministry, municipality, region, etc.), guessed automatically from each org's name. Override it if the guess is wrong.",
@@ -1228,10 +1220,10 @@
         'admin.signin_title': 'Ποιοι μπορούν να συνδεθούν με λογαριασμό data.gov.gr',
         'admin.signin_desc': 'Ισχύει για το κουμπί «Σύνδεση με data.gov.gr». Ο καθένας βλέπει μόνο τους φορείς στους οποίους ανήκει στην πύλη. Η αλλαγή ισχύει στην επόμενη σύνδεση του καθενός· όσοι είναι ήδη συνδεδεμένοι κρατούν τη συνεδρία τους.',
         'admin.signin_sysadmins': 'Sysadmins της πύλης (πάντα επιτρέπεται, δεν απενεργοποιείται)',
-        'admin.signin_org_admins': 'Διαχειριστές φορέα στην πύλη (βλέπουν τους δικούς τους φορείς)',
-        'admin.signin_contact_types': 'Επίσης μέλη φορέα που αναγράφονται στις Επαφές με αυτόν τον ρόλο:',
-        'admin.signin_contact_hint': 'Απαιτεί επαληθευμένο email που ταιριάζει με την καταχώριση στις Επαφές, και συμμετοχή (οποιοσδήποτε ρόλος) στον φορέα στην πύλη.',
-        'admin.signin_any_member': 'Κάθε μέλος φορέα στην πύλη, ανεξαρτήτως ρόλου ή καταχώρισης στις Επαφές (ευρεία επιλογή: περιλαμβάνει όλους τους editors και members, άρα οι ρόλοι παραπάνω δεν χρειάζονται)',
+        'admin.signin_roles': 'Ρόλοι της πύλης που μπορούν να συνδεθούν',
+        'admin.signin_roles_hint': 'Ο ρόλος είναι αυτός που έχει το άτομο σε έναν φορέα στην πύλη. Βλέπουν μόνο τους φορείς όπου έχουν επιτρεπόμενο ρόλο. Αλλαγή του ρόλου κάποιου στην πύλη εφαρμόζεται μετά την ανανέωση της λίστας μελών (έως 2 ώρες) και στην επόμενη σύνδεσή του.',
+        'admin.signin_role_central_admin': 'Κεντρικός Διαχειριστής', 'admin.signin_role_admin': 'Διαχειριστής Φορέα',
+        'admin.signin_role_editor': 'Editor', 'admin.signin_role_dgo': 'Υπεύθυνος Διακυβέρνησης Δεδομένων (DGO)', 'admin.signin_role_member': 'Μέλος',
         'admin.signin_save': 'Αποθήκευση', 'admin.signin_saved': 'Αποθηκεύτηκε. Ισχύει στην επόμενη σύνδεση του καθενός.',
         'admin.org_classifications_title': 'Κατηγοριοποιήσεις Οργανισμών',
         'admin.org_classifications_desc': 'Κατηγορία ομάδας ομοτίμων που χρησιμοποιείται στη συγκριτική αξιολόγηση των Αναλυτικών Οργανισμών (υπουργείο, δήμος, περιφέρεια κ.λπ.), η οποία εικάζεται αυτόματα από το όνομα κάθε οργανισμού. Παρακάμψτε την αν η εικασία είναι λανθασμένη.',
@@ -2890,19 +2882,23 @@
       return t('admin.org_class_category_' + (ORG_CLASS_CATEGORIES.includes(cat) ? cat : 'other'));
     }
 
+    function _signinRoleLabel(id) {
+      const k = 'admin.signin_role_' + id;
+      const l = t(k);
+      return (l && l !== k) ? l : id;
+    }
+
     async function loadSigninPolicy() {
-      const box = document.getElementById('signinContactTypes');
+      const box = document.getElementById('signinRoles');
       if (!box) return;
       try {
         const resp = await fetch('../api/admin/signin-policy');
         const d = await resp.json();
         if (!resp.ok) throw new Error((d && d.error) || t('admin.failed'));
-        document.getElementById('signinOrgAdmins').checked = !!d.policy.org_admins;
-        document.getElementById('signinAnyMember').checked = !!d.policy.any_member;
-        box.innerHTML = d.contact_type_options.map((ty, i) => `
+        box.innerHTML = d.role_options.map((id, i) => `
           <div class="form-check">
-            <input class="form-check-input signin-contact-type" type="checkbox" id="signinCt${i}" value="${esc(ty)}" ${d.policy.contact_types.includes(ty) ? 'checked' : ''}>
-            <label class="form-check-label" for="signinCt${i}">${esc(ty)}</label>
+            <input class="form-check-input signin-role" type="checkbox" id="signinRole${i}" value="${esc(id)}" ${d.policy.roles.includes(id) ? 'checked' : ''}>
+            <label class="form-check-label" for="signinRole${i}">${esc(_signinRoleLabel(id))}</label>
           </div>`).join('');
       } catch (e) {
         box.innerHTML = `<span class="text-danger small">${t('admin.failed_to_load').replace('{err}', esc(e.message))}</span>`;
@@ -2911,13 +2907,9 @@
 
     async function saveSigninPolicy() {
       const out = document.getElementById('signinResult');
-      const body = {
-        org_admins: document.getElementById('signinOrgAdmins').checked,
-        any_member: document.getElementById('signinAnyMember').checked,
-        contact_types: Array.from(document.querySelectorAll('.signin-contact-type:checked')).map(x => x.value),
-      };
+      const roles = Array.from(document.querySelectorAll('.signin-role:checked')).map(x => x.value);
       const resp = await fetch('../api/admin/signin-policy', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ roles }),
       });
       const d = await resp.json();
       out.className = 'ms-2 small ' + (resp.ok ? 'text-success' : 'text-danger');
