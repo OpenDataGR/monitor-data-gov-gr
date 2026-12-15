@@ -1283,7 +1283,35 @@ def signin_policy_api():
         db.session.add(row)
         db.session.commit()
         app.logger.warning("sign-in policy changed by user %s: %s", session.get("user_id"), value)
-    return jsonify({"policy": _signin_policy(), "role_options": options})
+    members = (_pm_cache["data"] or {}).get("members") or []
+    counts = {}
+    for role in options:
+        counts[role] = len({m.get("username") for m in members if (m.get("capacity") or "").strip().lower() == role and m.get("org_name")})
+    return jsonify({"policy": _signin_policy(), "role_options": options, "role_counts": counts,
+                    "members_loaded": bool(_pm_cache["data"])})
+
+
+@app.route("/api/admin/signin-policy/members")
+def signin_policy_members():
+    """Who holds a portal role right now: one row per (person, organization), from the portal-members cache. Superadmin only."""
+    err = _require_superadmin()
+    if err:
+        return err
+    role = (freq.args.get("role") or "").strip().lower()
+    if role not in _signin_role_options():
+        return jsonify({"error": "unknown role"}), 400
+    data = _pm_cache["data"]
+    if not data:
+        if not _pm_cache["loading"]:
+            threading.Thread(target=_do_fetch_portal_members, daemon=True).start()
+        return jsonify({"loading": True, "members": []}), 202
+    rows = [{"username": m.get("username") or "", "name": m.get("display_name") or m.get("username") or "",
+             "email": m.get("email") or "", "org_name": m.get("org_name") or "", "org_title": m.get("org_title") or m.get("org_name") or "",
+             "state": m.get("state") or "active"}
+            for m in data.get("members") or []
+            if (m.get("capacity") or "").strip().lower() == role and m.get("org_name")]
+    rows.sort(key=lambda r: (_search_normalize(r["org_title"]), _search_normalize(r["name"])))
+    return jsonify({"role": role, "members": rows, "count": len({r["username"] for r in rows})})
 
 
 @app.route("/auth/callback")

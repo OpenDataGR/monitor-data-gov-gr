@@ -280,3 +280,24 @@ def test_only_active_memberships_count(app, kc, _open):
     kc.ckan["organization_list_for_user"] = []
     _members([{"username": _CKAN_NAME, "org_name": "o1", "capacity": "dgo", "state": "pending"}])
     assert "not one of those allowed" in _login(app.test_client(), kc).get_data(as_text=True)
+
+
+def test_members_of_a_role_are_listed_with_their_organizations_and_emails(app, _open):
+    c = _superadmin_client(app)
+    _members([{"username": "u1", "display_name": "Άννα", "email": "anna@o1.gr", "org_name": "o1", "org_title": "Org One", "capacity": "dgo"},
+              {"username": "u1", "display_name": "Άννα", "email": "anna@o1.gr", "org_name": "o2", "org_title": "Org Two", "capacity": "dgo"},
+              {"username": "u2", "display_name": "Bob", "email": "bob@o1.gr", "org_name": "o1", "org_title": "Org One", "capacity": "member"},
+              {"username": "u3", "display_name": "No org", "email": "n@x.gr", "org_name": "", "capacity": "dgo"}])
+    d = c.get("/api/admin/signin-policy/members?role=dgo").get_json()
+    assert d["count"] == 1 and [(r["email"], r["org_title"]) for r in d["members"]] == [("anna@o1.gr", "Org One"), ("anna@o1.gr", "Org Two")]
+    assert c.get("/api/admin/signin-policy").get_json()["role_counts"]["dgo"] == 1
+    assert c.get("/api/admin/signin-policy/members?role=nonsense").status_code == 400
+
+
+def test_member_list_is_superadmin_only_and_says_loading_when_cold(app, _open):
+    plain = app.test_client()
+    with plain.session_transaction() as s:
+        s.update(user_id=99, is_admin=True, is_superadmin=False)
+    assert plain.get("/api/admin/signin-policy/members?role=dgo").status_code == 403
+    r = _superadmin_client(app).get("/api/admin/signin-policy/members?role=dgo")
+    assert r.status_code == 202 and r.get_json()["loading"] is True

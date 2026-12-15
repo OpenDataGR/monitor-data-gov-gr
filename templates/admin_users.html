@@ -578,6 +578,22 @@
     </div>
   </div>
 
+  <!-- Sign-in access: who holds a portal role -->
+  <div class="modal fade" id="signinMembersModal" tabindex="-1">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title"><i class="bi bi-people-fill me-2"></i><span id="signinMembersTitle"></span></h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <input type="search" id="signinMembersFilter" class="form-control form-control-sm mb-3" oninput="renderSigninMembers()" data-i18n-placeholder="admin.signin_members_search" placeholder="Search name, email, organization">
+          <div id="signinMembersBody"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Clear HVD check cache confirmation modal -->
   <div class="modal fade" id="hvdClearModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
@@ -985,6 +1001,10 @@
         'admin.signin_roles_hint': 'The role is the one the person holds in an organization in the portal. They see only the organizations where they hold an allowed role. A change in someone\'s portal role applies after the member list refreshes (up to 2 hours) and at their next sign-in.',
         'admin.signin_role_central_admin': 'Central Administrator (Κεντρικός Διαχειριστής)', 'admin.signin_role_admin': 'Organization Administrator',
         'admin.signin_role_editor': 'Editor', 'admin.signin_role_dgo': 'Data Governance Officer (DGO)', 'admin.signin_role_member': 'Member',
+        'admin.signin_view_members': 'View members ({n})', 'admin.signin_view_members_nocount': 'View members',
+        'admin.signin_members_search': 'Search name, email, organization', 'admin.signin_members_loading': 'The member list is still loading from the portal. Try again in a few minutes.',
+        'admin.signin_members_none': 'No members.', 'admin.signin_members_count': '{total} entries', 'admin.signin_members_capped': 'Showing {shown} of {total} — only the first {shown} are listed; refine the search to see others', 'admin.signin_col_name': 'Name', 'admin.signin_col_email': 'Email',
+        'admin.signin_col_org': 'Organization', 'admin.signin_col_state': 'Account',
         'admin.signin_save': 'Save', 'admin.signin_saved': 'Saved. It applies at each person\'s next sign-in.',
         'admin.org_classifications_title': 'Organization Classifications',
         'admin.org_classifications_desc': "Peer-group category used by Organization Analytics benchmarking (ministry, municipality, region, etc.), guessed automatically from each org's name. Override it if the guess is wrong.",
@@ -1224,6 +1244,10 @@
         'admin.signin_roles_hint': 'Ο ρόλος είναι αυτός που έχει το άτομο σε έναν φορέα στην πύλη. Βλέπουν μόνο τους φορείς όπου έχουν επιτρεπόμενο ρόλο. Αλλαγή του ρόλου κάποιου στην πύλη εφαρμόζεται μετά την ανανέωση της λίστας μελών (έως 2 ώρες) και στην επόμενη σύνδεσή του.',
         'admin.signin_role_central_admin': 'Κεντρικός Διαχειριστής', 'admin.signin_role_admin': 'Διαχειριστής Φορέα',
         'admin.signin_role_editor': 'Editor', 'admin.signin_role_dgo': 'Υπεύθυνος Διακυβέρνησης Δεδομένων (DGO)', 'admin.signin_role_member': 'Μέλος',
+        'admin.signin_view_members': 'Προβολή μελών ({n})', 'admin.signin_view_members_nocount': 'Προβολή μελών',
+        'admin.signin_members_search': 'Αναζήτηση ονόματος, email, φορέα', 'admin.signin_members_loading': 'Η λίστα μελών φορτώνεται ακόμη από την πύλη. Δοκιμάστε ξανά σε λίγα λεπτά.',
+        'admin.signin_members_none': 'Δεν υπάρχουν μέλη.', 'admin.signin_members_count': '{total} εγγραφές', 'admin.signin_members_capped': 'Εμφανίζονται {shown} από {total} — μόνο οι πρώτες {shown}· περιορίστε την αναζήτηση για να δείτε τις υπόλοιπες', 'admin.signin_col_name': 'Όνομα', 'admin.signin_col_email': 'Email',
+        'admin.signin_col_org': 'Φορέας', 'admin.signin_col_state': 'Λογαριασμός',
         'admin.signin_save': 'Αποθήκευση', 'admin.signin_saved': 'Αποθηκεύτηκε. Ισχύει στην επόμενη σύνδεση του καθενός.',
         'admin.org_classifications_title': 'Κατηγοριοποιήσεις Οργανισμών',
         'admin.org_classifications_desc': 'Κατηγορία ομάδας ομοτίμων που χρησιμοποιείται στη συγκριτική αξιολόγηση των Αναλυτικών Οργανισμών (υπουργείο, δήμος, περιφέρεια κ.λπ.), η οποία εικάζεται αυτόματα από το όνομα κάθε οργανισμού. Παρακάμψτε την αν η εικασία είναι λανθασμένη.',
@@ -2899,10 +2923,54 @@
           <div class="form-check">
             <input class="form-check-input signin-role" type="checkbox" id="signinRole${i}" value="${esc(id)}" ${d.policy.roles.includes(id) ? 'checked' : ''}>
             <label class="form-check-label" for="signinRole${i}">${esc(_signinRoleLabel(id))}</label>
+            <a href="#" class="small ms-2" onclick="showSigninMembers('${esc(id)}'); return false;">${d.members_loaded ? t('admin.signin_view_members').replace('{n}', d.role_counts[id] || 0) : t('admin.signin_view_members_nocount')}</a>
           </div>`).join('');
       } catch (e) {
         box.innerHTML = `<span class="text-danger small">${t('admin.failed_to_load').replace('{err}', esc(e.message))}</span>`;
       }
+    }
+
+    let _signinMembers = [];
+    let _signinMembersModal = null;
+
+    async function showSigninMembers(role) {
+      document.getElementById('signinMembersTitle').textContent = _signinRoleLabel(role);
+      document.getElementById('signinMembersFilter').value = '';
+      document.getElementById('signinMembersBody').innerHTML = `<div class="text-center text-muted py-3"><div class="spinner-border spinner-border-sm"></div></div>`;
+      _signinMembersModal = _signinMembersModal || new bootstrap.Modal(document.getElementById('signinMembersModal'));
+      _signinMembersModal.show();
+      try {
+        const resp = await fetch('../api/admin/signin-policy/members?role=' + encodeURIComponent(role));
+        const d = await resp.json();
+        if (resp.status === 202 || d.loading) {
+          document.getElementById('signinMembersBody').innerHTML = `<p class="text-muted">${t('admin.signin_members_loading')}</p>`;
+          return;
+        }
+        if (!resp.ok) throw new Error(d.error || t('admin.failed'));
+        _signinMembers = d.members;
+        renderSigninMembers();
+      } catch (e) {
+        document.getElementById('signinMembersBody').innerHTML = `<p class="text-danger">${t('admin.failed_to_load').replace('{err}', esc(e.message))}</p>`;
+      }
+    }
+
+    function renderSigninMembers() {
+      const norm = s => (s || '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const q = norm(document.getElementById('signinMembersFilter').value.trim());
+      const rows = _signinMembers.filter(r => !q || norm(r.name + ' ' + r.email + ' ' + r.org_title + ' ' + r.username).includes(q));
+      const body = document.getElementById('signinMembersBody');
+      if (!rows.length) { body.innerHTML = `<p class="text-muted">${t('admin.signin_members_none')}</p>`; return; }
+      const CAP = 500;
+      const shown = rows.slice(0, CAP);
+      const note = rows.length > CAP
+        ? t('admin.signin_members_capped').replace('{shown}', CAP).replace('{total}', rows.length)
+        : t('admin.signin_members_count').replace('{total}', rows.length);
+      body.innerHTML = `<p class="small text-muted mb-2">${note}</p>
+        <div class="table-responsive"><table class="table table-sm align-middle">
+          <thead><tr><th>${t('admin.signin_col_email')}</th><th>${t('admin.signin_col_name')}</th><th>${t('admin.signin_col_org')}</th><th>${t('admin.signin_col_state')}</th></tr></thead>
+          <tbody>${shown.map(r => `<tr><td>${esc(r.email)}</td><td>${esc(r.name)}</td><td>${esc(r.org_title)}</td>
+            <td class="small">${r.state === 'active' ? '<span class="badge bg-success">active</span>' : `<span class="badge bg-warning text-dark">${esc(r.state)}</span>`}</td></tr>`).join('')}</tbody>
+        </table></div>`;
     }
 
     async function saveSigninPolicy() {

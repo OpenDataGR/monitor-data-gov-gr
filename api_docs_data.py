@@ -228,6 +228,8 @@ ROUTES = {
         {"methods": ["GET", "POST"], "path": "/api/admin/signin-policy", "admin": "superadmin",
          "params": "POST: {roles[]}",
          "desc": "Which portal roles (CKAN capacities: admin, editor, member, dgo, central_admin, ...) may sign in with a data.gov.gr account besides sysadmins, who always may. Each person sees only the organizations where they hold an allowed role. GET also returns the roles on offer. Applies at each person's next sign-in."},
+        {"methods": ["GET"], "path": "/api/admin/signin-policy/members", "admin": "superadmin", "params": "role",
+         "desc": "Who holds a portal role right now: one row per person and organization (name, email, organization, account state), from the cached portal-members list. 202 {loading} while that list is still loading."},
         {"methods": ["DELETE"], "path": "/api/org-analytics/classifications/<org_slug>/override", "admin": "superadmin",
          "desc": "Clears a manual override, reverting the org to its current heuristic category."},
     ],
