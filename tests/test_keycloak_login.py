@@ -221,3 +221,70 @@ def test_org_admin_path_is_unchanged_and_asks_for_admin_only(app, kc):
     kc.by_permission = {"admin": [{"name": "admin-org"}], "read": [{"name": "admin-org"}, {"name": "other"}]}
     _login(app.test_client(), kc)
     assert json.loads(User.query.one().ckan_orgs) == ["admin-org"]
+
+
+# ---- who may sign in is a superadmin setting (/api/admin/signin-policy) ----------------------------------------------------
+
+def _policy(c, **body):
+    return c.post("/api/admin/signin-policy", json={"org_admins": True, "any_member": False, "contact_types": ["Data Governance Officer"], **body})
+
+
+def _superadmin_client(app):
+    u = User(email="boss@x.gr", is_admin=True, is_superadmin=True)
+    db.session.add(u)
+    db.session.commit()
+    c = app.test_client()
+    with c.session_transaction() as s:
+        s.update(user_id=u.id, user_email=u.email, is_admin=True, is_superadmin=True, allowed_tabs=None,
+                 org_scope=appmod._user_org_scope(u))
+    return c
+
+
+@pytest.fixture
+def _open_csrf(monkeypatch):
+    monkeypatch.setattr(appmod.csrf, "protect", lambda **kw: None)
+
+
+def test_policy_defaults_and_superadmin_only(app, _open_csrf):
+    assert appmod._signin_policy() == {"org_admins": True, "contact_types": ["Data Governance Officer"], "any_member": False}
+    c = app.test_client()
+    with c.session_transaction() as s:
+        s.update(user_id=99, is_admin=True, is_superadmin=False)
+    assert c.get("/api/admin/signin-policy").status_code == 403 and _policy(c).status_code == 403
+
+
+def test_policy_save_validate_and_read_back(app, _open_csrf):
+    c = _superadmin_client(app)
+    r = _policy(c, org_admins=False, any_member=True, contact_types=["Data Steward"])
+    assert r.status_code == 200 and r.get_json()["policy"] == {"org_admins": False, "any_member": True, "contact_types": ["Data Steward"]}
+    assert appmod._signin_policy()["contact_types"] == ["Data Steward"]
+    assert "Data Steward" in c.get("/api/admin/signin-policy").get_json()["contact_type_options"]
+    assert _policy(c, contact_types=["Hacker"]).status_code == 400
+    assert c.post("/api/admin/signin-policy", json={"org_admins": "yes"}).status_code == 400
+
+
+def test_turning_org_admins_off_refuses_them_but_never_sysadmins(app, kc, _open_csrf):
+    _policy(_superadmin_client(app), org_admins=False, contact_types=[])
+    kc.ckan["organization_list_for_user"] = [{"name": "some-org"}]
+    r = _login(app.test_client(), kc)
+    assert "not allowed to sign in" in r.get_data(as_text=True) and User.query.filter_by(email="maria@example.gr").count() == 0
+    kc.ckan["user_show"] = {"state": "active", "sysadmin": True}
+    assert _login(app.test_client(), kc).status_code == 302
+
+
+def test_a_chosen_contact_type_and_the_any_member_switch(app, kc, _open_csrf):
+    boss = _superadmin_client(app)
+    kc.by_permission = {"admin": [], "read": [{"name": "member-org"}]}
+    _dgo_contact(ctype="Data Steward")
+    assert "not an administrator" in _login(app.test_client(), kc).get_data(as_text=True)        # default: only DGOs
+    _policy(boss, contact_types=["Data Governance Officer", "Data Steward"])
+    assert _login(app.test_client(), kc).status_code == 302                                        # steward now allowed
+    User.query.filter_by(email="maria@example.gr").delete()
+    db.session.commit()
+    from models import OrgContact
+    OrgContact.query.delete()
+    db.session.commit()
+    _policy(boss, contact_types=[])                                                                # no contact needed ...
+    assert "not an administrator" in _login(app.test_client(), kc).get_data(as_text=True)
+    _policy(boss, contact_types=[], any_member=True)                                               # ... unless everyone is allowed
+    assert _login(app.test_client(), kc).status_code == 302

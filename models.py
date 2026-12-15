@@ -989,3 +989,12 @@ class InboundListenAddress(db.Model):
             "is_domain":  "@" not in self.value,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
+
+
+class AppSetting(db.Model):
+    """Small superadmin-editable settings (JSON text per key), e.g. who may sign in with a data.gov.gr account."""
+    __tablename__ = "app_settings"
+    key = db.Column(db.String(100), primary_key=True)
+    value = db.Column(db.Text, nullable=False, default="{}")
+    updated_by_user_id = db.Column(db.Integer)
+    updated_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))

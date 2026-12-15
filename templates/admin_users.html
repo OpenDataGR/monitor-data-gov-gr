@@ -177,6 +177,9 @@
           <button class="nav-link text-start" data-bs-toggle="pill" data-bs-target="#panel-org-classifications" type="button" onclick="loadOrgClassifications()">
             <i class="bi bi-graph-up-arrow me-2"></i><span class="sidebar-label" data-i18n="admin.nav_org_classifications">Org Classifications</span>
           </button>
+          <button class="nav-link text-start" data-bs-toggle="pill" data-bs-target="#panel-signin-access" type="button" onclick="loadSigninPolicy()">
+            <i class="bi bi-door-open-fill me-2"></i><span class="sidebar-label" data-i18n="admin.nav_signin_access">Sign-in access</span>
+          </button>
           {% endif %}
         </div>
       </nav>
@@ -481,6 +484,30 @@
           </div>
 
           <!-- Org Classifications section -->
+          <div class="tab-pane fade" id="panel-signin-access">
+            <div class="card p-4">
+              <h6 class="fw-semibold mb-1"><i class="bi bi-door-open-fill me-2"></i><span data-i18n="admin.signin_title">Who can sign in with a data.gov.gr account</span></h6>
+              <p class="text-muted small mb-3" data-i18n="admin.signin_desc">Applies to the "Sign in with data.gov.gr" button. Everyone sees only the organizations they belong to in the portal. A change applies at each person's next sign-in; people already signed in keep their session.</p>
+              <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" checked disabled id="signinSysadmins">
+                <label class="form-check-label" for="signinSysadmins" data-i18n="admin.signin_sysadmins">Portal sysadmins (always allowed, cannot be turned off)</label>
+              </div>
+              <div class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" id="signinOrgAdmins">
+                <label class="form-check-label" for="signinOrgAdmins" data-i18n="admin.signin_org_admins">Organization admins (their own organizations)</label>
+              </div>
+              <div class="mb-1 fw-semibold small" data-i18n="admin.signin_contact_types">Also members of an organization who are listed in Contacts as:</div>
+              <p class="text-muted small mb-2" data-i18n="admin.signin_contact_hint">Needs a verified email that matches the Contacts entry, and membership (any role) of the organization in the portal.</p>
+              <div id="signinContactTypes" class="mb-3"></div>
+              <div class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" id="signinAnyMember">
+                <label class="form-check-label" for="signinAnyMember" data-i18n="admin.signin_any_member">Every member of an organization in the portal, whatever their role or Contacts entry (wide: includes all editors and members)</label>
+              </div>
+              <div><button type="button" class="btn btn-primary btn-sm" onclick="saveSigninPolicy()"><i class="bi bi-check2 me-1"></i><span data-i18n="admin.signin_save">Save</span></button>
+              <span id="signinResult" class="ms-2 small"></span></div>
+            </div>
+          </div>
+
           <div class="tab-pane fade" id="panel-org-classifications">
             <div class="card p-4">
               <div class="d-flex justify-content-between align-items-center mb-1">
@@ -958,6 +985,15 @@
         'admin.review_resolve': 'Resolve', 'admin.review_col_participant': 'Participant',
         'admin.review_col_email_subject': 'Email subject', 'admin.review_col_org_guess': 'Guessed org',
         'admin.nav_org_classifications': 'Org Classifications',
+        'admin.nav_signin_access': 'Sign-in access',
+        'admin.signin_title': 'Who can sign in with a data.gov.gr account',
+        'admin.signin_desc': 'Applies to the "Sign in with data.gov.gr" button. Everyone sees only the organizations they belong to in the portal. A change applies at each person\'s next sign-in; people already signed in keep their session.',
+        'admin.signin_sysadmins': 'Portal sysadmins (always allowed, cannot be turned off)',
+        'admin.signin_org_admins': 'Organization admins (their own organizations)',
+        'admin.signin_contact_types': 'Also members of an organization who are listed in Contacts as:',
+        'admin.signin_contact_hint': 'Needs a verified email that matches the Contacts entry, and membership (any role) of the organization in the portal.',
+        'admin.signin_any_member': 'Every member of an organization in the portal, whatever their role or Contacts entry (wide: includes all editors and members)',
+        'admin.signin_save': 'Save', 'admin.signin_saved': 'Saved. It applies at each person\'s next sign-in.',
         'admin.org_classifications_title': 'Organization Classifications',
         'admin.org_classifications_desc': "Peer-group category used by Organization Analytics benchmarking (ministry, municipality, region, etc.), guessed automatically from each org's name. Override it if the guess is wrong.",
         'admin.org_class_col_org': 'Organization', 'admin.org_class_col_heuristic': 'Heuristic guess',
@@ -1188,6 +1224,15 @@
         'admin.review_resolve': 'Επίλυση', 'admin.review_col_participant': 'Συμμετέχων',
         'admin.review_col_email_subject': 'Θέμα email', 'admin.review_col_org_guess': 'Εικαζόμενος φορέας',
         'admin.nav_org_classifications': 'Κατηγοριοποιήσεις Οργανισμών',
+        'admin.nav_signin_access': 'Πρόσβαση σύνδεσης',
+        'admin.signin_title': 'Ποιοι μπορούν να συνδεθούν με λογαριασμό data.gov.gr',
+        'admin.signin_desc': 'Ισχύει για το κουμπί «Σύνδεση με data.gov.gr». Ο καθένας βλέπει μόνο τους φορείς στους οποίους ανήκει στην πύλη. Η αλλαγή ισχύει στην επόμενη σύνδεση του καθενός· όσοι είναι ήδη συνδεδεμένοι κρατούν τη συνεδρία τους.',
+        'admin.signin_sysadmins': 'Sysadmins της πύλης (πάντα επιτρέπεται, δεν απενεργοποιείται)',
+        'admin.signin_org_admins': 'Διαχειριστές φορέων (οι δικοί τους φορείς)',
+        'admin.signin_contact_types': 'Επίσης μέλη φορέα που αναγράφονται στις Επαφές ως:',
+        'admin.signin_contact_hint': 'Απαιτεί επαληθευμένο email που ταιριάζει με την καταχώριση στις Επαφές, και συμμετοχή (οποιοσδήποτε ρόλος) στον φορέα στην πύλη.',
+        'admin.signin_any_member': 'Κάθε μέλος φορέα στην πύλη, ανεξαρτήτως ρόλου ή καταχώρισης στις Επαφές (ευρεία επιλογή: περιλαμβάνει όλους τους editors και members)',
+        'admin.signin_save': 'Αποθήκευση', 'admin.signin_saved': 'Αποθηκεύτηκε. Ισχύει στην επόμενη σύνδεση του καθενός.',
         'admin.org_classifications_title': 'Κατηγοριοποιήσεις Οργανισμών',
         'admin.org_classifications_desc': 'Κατηγορία ομάδας ομοτίμων που χρησιμοποιείται στη συγκριτική αξιολόγηση των Αναλυτικών Οργανισμών (υπουργείο, δήμος, περιφέρεια κ.λπ.), η οποία εικάζεται αυτόματα από το όνομα κάθε οργανισμού. Παρακάμψτε την αν η εικασία είναι λανθασμένη.',
         'admin.org_class_col_org': 'Οργανισμός', 'admin.org_class_col_heuristic': 'Αυτόματη εικασία',
@@ -2843,6 +2888,40 @@
     const ORG_CLASS_CATEGORIES = ['ministry', 'municipality', 'region', 'decentralized_admin', 'national_authority', 'university', 'company', 'other'];
     function _orgClassCategoryLabel(cat) {
       return t('admin.org_class_category_' + (ORG_CLASS_CATEGORIES.includes(cat) ? cat : 'other'));
+    }
+
+    async function loadSigninPolicy() {
+      const box = document.getElementById('signinContactTypes');
+      if (!box) return;
+      try {
+        const resp = await fetch('../api/admin/signin-policy');
+        const d = await resp.json();
+        if (!resp.ok) throw new Error((d && d.error) || t('admin.failed'));
+        document.getElementById('signinOrgAdmins').checked = !!d.policy.org_admins;
+        document.getElementById('signinAnyMember').checked = !!d.policy.any_member;
+        box.innerHTML = d.contact_type_options.map((ty, i) => `
+          <div class="form-check">
+            <input class="form-check-input signin-contact-type" type="checkbox" id="signinCt${i}" value="${esc(ty)}" ${d.policy.contact_types.includes(ty) ? 'checked' : ''}>
+            <label class="form-check-label" for="signinCt${i}">${esc(ty)}</label>
+          </div>`).join('');
+      } catch (e) {
+        box.innerHTML = `<span class="text-danger small">${t('admin.failed_to_load').replace('{err}', esc(e.message))}</span>`;
+      }
+    }
+
+    async function saveSigninPolicy() {
+      const out = document.getElementById('signinResult');
+      const body = {
+        org_admins: document.getElementById('signinOrgAdmins').checked,
+        any_member: document.getElementById('signinAnyMember').checked,
+        contact_types: Array.from(document.querySelectorAll('.signin-contact-type:checked')).map(x => x.value),
+      };
+      const resp = await fetch('../api/admin/signin-policy', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      const d = await resp.json();
+      out.className = 'ms-2 small ' + (resp.ok ? 'text-success' : 'text-danger');
+      out.textContent = resp.ok ? t('admin.signin_saved') : (d.error || t('admin.failed'));
     }
 
     async function loadOrgClassifications() {

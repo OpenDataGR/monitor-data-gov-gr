@@ -36,7 +36,7 @@ from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import generate_password_hash, check_password_hash
-from models import db, HealthCheck, PortalSnapshot, Communication, CommunicationContact, Case, OrgContact, DatasetGrowthCache, OrgsCache, GeoDatasetsCache, HvdCheckCache, HvdCheckStatus, HvdDatasetCheckCache, DcatApCheckCache, DcatApCheckStatus, DcatApDatasetCheckCache, GeoDcatCheckCache, GeoDcatCheckStatus, GeoDcatDatasetCheckCache, MqaCache, MqaSnapshot, MqaViolationSummary, OrgClassification, OrgSnapshot, ORG_CATEGORIES, User, PasswordResetToken, WebAuthnCredential, MassEmailLog, MassEmailJob, MassEmailRecipient, ScopedCheckJob, InboundEmail, InboundEmailCommunication, UnmatchedEmailContact, ExcludedEmailAddress, InboundListenAddress, ApiToken
+from models import db, HealthCheck, PortalSnapshot, Communication, CommunicationContact, Case, OrgContact, DatasetGrowthCache, OrgsCache, GeoDatasetsCache, HvdCheckCache, HvdCheckStatus, HvdDatasetCheckCache, DcatApCheckCache, DcatApCheckStatus, DcatApDatasetCheckCache, GeoDcatCheckCache, GeoDcatCheckStatus, GeoDcatDatasetCheckCache, MqaCache, MqaSnapshot, MqaViolationSummary, OrgClassification, OrgSnapshot, ORG_CATEGORIES, User, PasswordResetToken, WebAuthnCredential, MassEmailLog, MassEmailJob, MassEmailRecipient, ScopedCheckJob, InboundEmail, InboundEmailCommunication, UnmatchedEmailContact, ExcludedEmailAddress, InboundListenAddress, ApiToken, AppSetting
 import rdflib
 import pyshacl
 import config
@@ -1223,15 +1223,59 @@ def _keycloak_user_for(ident):
     return user
 
 
-def _email_is_dgo(email):
-    """True when the Contacts directory lists this (already verified) email as a Data Governance Officer."""
+_SIGNIN_DEFAULTS = {"org_admins": True, "contact_types": ["Data Governance Officer"], "any_member": False}
+
+
+def _signin_policy():
+    """Who may sign in with a data.gov.gr account, beyond sysadmins (who always may). Editable by a superadmin
+    (/api/admin/signin-policy); unreadable or missing settings fall back to the defaults."""
+    out = {"org_admins": True, "contact_types": list(_SIGNIN_DEFAULTS["contact_types"]), "any_member": False}
+    try:
+        row = db.session.get(AppSetting, "signin_policy")
+        raw = json.loads(row.value) if row and row.value else {}
+    except Exception:
+        return out
+    if isinstance(raw.get("org_admins"), bool):
+        out["org_admins"] = raw["org_admins"]
+    if isinstance(raw.get("any_member"), bool):
+        out["any_member"] = raw["any_member"]
+    if isinstance(raw.get("contact_types"), list):
+        out["contact_types"] = [t for t in raw["contact_types"] if t in _CONTACT_TYPE_VALUES]
+    return out
+
+
+def _email_has_contact_type(email, types):
+    """True when the Contacts directory lists this (already verified) email under one of ``types``."""
     e = (email or "").strip().lower()
-    if not e:
+    wanted = set(types or [])
+    if not e or not wanted:
         return False
     for c in OrgContact.query.filter(db.func.lower(OrgContact.email) == e).all():
-        if "Data Governance Officer" in [t.strip() for t in (c.contact_type or "").split(",")]:
+        if wanted & {t.strip() for t in (c.contact_type or "").split(",")}:
             return True
     return False
+
+
+@app.route("/api/admin/signin-policy", methods=["GET", "POST"])
+def signin_policy_api():
+    err = _require_superadmin()
+    if err:
+        return err
+    if freq.method == "POST":
+        body = freq.get_json(silent=True) or {}
+        types = body.get("contact_types", [])
+        if not isinstance(body.get("org_admins"), bool) or not isinstance(body.get("any_member"), bool) \
+                or not isinstance(types, list) or any(t not in _CONTACT_TYPE_VALUES for t in types):
+            return jsonify({"error": "org_admins and any_member must be true/false and contact_types a list of known contact types"}), 400
+        value = json.dumps({"org_admins": body["org_admins"], "any_member": body["any_member"],
+                            "contact_types": sorted(set(types), key=types.index)})
+        row = db.session.get(AppSetting, "signin_policy") or AppSetting(key="signin_policy")
+        row.value, row.updated_by_user_id = value, session.get("user_id")
+        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        db.session.add(row)
+        db.session.commit()
+        app.logger.warning("sign-in policy changed by user %s: %s", session.get("user_id"), value)
+    return jsonify({"policy": _signin_policy(), "contact_type_options": _CONTACT_TYPE_VALUES})
 
 
 @app.route("/auth/callback")
@@ -1240,7 +1284,10 @@ def keycloak_callback():
     if not keycloak_auth.enabled():
         return redirect(url_for("login"))
     try:
-        ident = keycloak_auth.finish(session, freq.args, is_dgo_email=_email_is_dgo)
+        pol = _signin_policy()
+        ident = keycloak_auth.finish(session, freq.args, policy={
+            "org_admins": pol["org_admins"], "any_member": pol["any_member"],
+            "contact_check": (lambda e: _email_has_contact_type(e, pol["contact_types"])) if pol["contact_types"] else None})
         user = _keycloak_user_for(ident)
     except keycloak_auth.KeycloakError as exc:
         db.session.rollback()
