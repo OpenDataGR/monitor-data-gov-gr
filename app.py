@@ -1223,6 +1223,14 @@ def _keycloak_user_for(ident):
     return user
 
 
+# Contacts types that only repeat a portal (CKAN) role are not offered here: the org-admin switch and the any-member switch already cover them.
+_PORTAL_ROLE_CONTACT_TYPES = ("Org Administrator", "Org Editor", "Org Member")
+
+
+def _signin_contact_types():
+    return [t for t in _CONTACT_TYPE_VALUES if t not in _PORTAL_ROLE_CONTACT_TYPES]
+
+
 _SIGNIN_DEFAULTS = {"org_admins": True, "contact_types": ["Data Governance Officer"], "any_member": False}
 
 
@@ -1240,7 +1248,7 @@ def _signin_policy():
     if isinstance(raw.get("any_member"), bool):
         out["any_member"] = raw["any_member"]
     if isinstance(raw.get("contact_types"), list):
-        out["contact_types"] = [t for t in raw["contact_types"] if t in _CONTACT_TYPE_VALUES]
+        out["contact_types"] = [t for t in raw["contact_types"] if t in _signin_contact_types()]
     return out
 
 
@@ -1265,7 +1273,7 @@ def signin_policy_api():
         body = freq.get_json(silent=True) or {}
         types = body.get("contact_types", [])
         if not isinstance(body.get("org_admins"), bool) or not isinstance(body.get("any_member"), bool) \
-                or not isinstance(types, list) or any(t not in _CONTACT_TYPE_VALUES for t in types):
+                or not isinstance(types, list) or any(t not in _signin_contact_types() for t in types):
             return jsonify({"error": "org_admins and any_member must be true/false and contact_types a list of known contact types"}), 400
         value = json.dumps({"org_admins": body["org_admins"], "any_member": body["any_member"],
                             "contact_types": sorted(set(types), key=types.index)})
@@ -1275,7 +1283,7 @@ def signin_policy_api():
         db.session.add(row)
         db.session.commit()
         app.logger.warning("sign-in policy changed by user %s: %s", session.get("user_id"), value)
-    return jsonify({"policy": _signin_policy(), "contact_type_options": _CONTACT_TYPE_VALUES})
+    return jsonify({"policy": _signin_policy(), "contact_type_options": _signin_contact_types()})
 
 
 @app.route("/auth/callback")

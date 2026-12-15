@@ -288,3 +288,11 @@ def test_a_chosen_contact_type_and_the_any_member_switch(app, kc, _open_csrf):
     assert "not an administrator" in _login(app.test_client(), kc).get_data(as_text=True)
     _policy(boss, contact_types=[], any_member=True)                                               # ... unless everyone is allowed
     assert _login(app.test_client(), kc).status_code == 302
+
+
+def test_contact_types_that_repeat_portal_roles_are_not_offered(app, _open_csrf):
+    c = _superadmin_client(app)
+    opts = c.get("/api/admin/signin-policy").get_json()["contact_type_options"]
+    assert "Data Governance Officer" in opts and "Data Steward" in opts
+    assert not {"Org Administrator", "Org Editor", "Org Member"} & set(opts)
+    assert _policy(c, contact_types=["Org Editor"]).status_code == 400
