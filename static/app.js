@@ -3440,9 +3440,11 @@ const _hvdMxFails = d => _hvdMxIds.reduce((n, id) => n + ((d.eu_findings && d.eu
 
 // The results search box lives in index.html; the EU view shows it in its own filter row. It is moved out of the results area BEFORE
 // that is re-rendered (innerHTML would destroy it) and put in its slot (EU view) or back home (spec view) afterwards.
+let _hvdSearchWrapRef = null;   // the search box lives in the results area while the EU view shows; a re-render of that area detaches it
 function _hvdPlaceSearch(toSlot) {
-  const w = document.getElementById('hvdSearchWrap');
+  const w = document.getElementById('hvdSearchWrap') || _hvdSearchWrapRef;
   if (!w) return;
+  _hvdSearchWrapRef = w;
   const slot = toSlot ? document.getElementById('hvdEuSearchSlot') : null;
   if (slot) slot.appendChild(w);
   else { const home = document.getElementById('hvdProgressWrap'); if (home && w.parentNode !== home.parentNode) home.parentNode.insertBefore(w, home); }
