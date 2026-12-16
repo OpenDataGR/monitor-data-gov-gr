@@ -180,10 +180,27 @@ def form_payload(row, vocabulary_id, csrf):
     return tag_payload(row_to_tag(row), vocabulary_id, csrf)
 
 
+def diagnose(resp):
+    """One readable line about a refused response: who answered (CKAN or something in front of it) and what it said."""
+    title = re.search(r"<title[^>]*>(.*?)</title>", resp.text or "", re.I | re.S)
+    title = html.unescape(re.sub(r"\s+", " ", title.group(1))).strip() if title else ""
+    hdr = {k.lower(): v for k, v in resp.headers.items()}
+    server = hdr.get("server", "?")
+    azure = [k for k in hdr if k.startswith("x-azure") or k.startswith("x-ms-")]
+    body = (resp.text or "")[:4000].lower()
+    if "ckan" in body and ("not authorized" in body or "not authorised" in body or "need to be system administrator" in body or "403" in title):
+        who = "CKAN itself refused it -> the token/cookie is not a SYSADMIN of this portal (wrong portal's token, expired, or not a sysadmin)."
+    elif azure or "application-gateway" in server.lower() or "waf" in body or "blocked" in body:
+        who = "it looks like the firewall / Application Gateway in front of the portal, not CKAN -> a WAF rule blocks script requests to /ckan-admin."
+    else:
+        who = "could not tell CKAN from a proxy; compare with the same page in your browser."
+    return f"HTTP {resp.status_code}, Server: {server}, title: {title[:80]!r}. {who}"
+
+
 def _open_form(s, url, expect):
     r = s.get(url, timeout=60)
     if r.status_code != 200 or expect not in r.text:
-        sys.exit(f"The form {url} was not available (HTTP {r.status_code}); the token/cookie is probably not a sysadmin session of {BASE}.")
+        sys.exit(f"The form {url} was not available.\n  {diagnose(r)}")
     return csrf_token(r.text)
 
 
@@ -200,6 +217,8 @@ def main():
     ap.add_argument("--apply", action="store_true", help="really write (default: preview only)")
     ap.add_argument("--staging", action="store_true", help=f"target {STAGING} instead of production")
     ap.add_argument("--base", help="target another portal, e.g. https://example.org (overrides --staging)")
+    ap.add_argument("--check-access", action="store_true",
+                    help="only test that the token/cookie can open the tag form of the target (read-only, writes nothing) and say why not")
     ap.add_argument("--copy-production", action="store_true",
                     help="make the target's vocabulary an exact copy of production's (+ the 25 CSV tags): create, update, report extras")
     a = ap.parse_args()
@@ -211,6 +230,16 @@ def main():
     BASE = (a.base or (STAGING if a.staging else PRODUCTION)).rstrip("/")
     if a.copy_production and BASE == PRODUCTION:
         sys.exit("--copy-production copies FROM production; pick another target (--staging or --base).")
+
+    if a.check_access:
+        print(f"TARGET: {BASE}")
+        s, authed = make_session()
+        if not authed:
+            sys.exit("Set CKAN_TOKEN (or CKAN_COOKIE) first.")
+        r = s.get(f"{BASE}/ckan-admin/vocabulary-management/tag/new", timeout=60)
+        ok = r.status_code == 200 and "vocabulary_id" in r.text
+        print(("ACCESS OK: the tag form opens" + (", CSRF token found." if csrf_token(r.text) else ", but no CSRF token was found.")) if ok else "ACCESS REFUSED: " + diagnose(r))
+        return 0 if ok else 1
 
     rows = read_rows(a.csv)
     print(f"TARGET: {BASE}" + ("   (STAGING)" if BASE == STAGING else "   (PRODUCTION)" if BASE == PRODUCTION else ""))

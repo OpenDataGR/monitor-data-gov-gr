@@ -133,3 +133,30 @@ def test_copy_source_carries_the_intended_order_even_when_production_is_not_fixe
     src = {t["name"]: t["order_index"] for t in mod.source_tags(prod, _rows())}
     assert src["W"] == 70 and src["T"] == 96 and len(src) == 2 + 25
     assert prod[0]["order_index"] is None          # the input is not mutated
+
+
+class _Resp:
+    def __init__(self, status, text, headers=None):
+        self.status_code, self.text, self.headers = status, text, headers or {}
+
+
+def test_diagnose_tells_ckan_from_a_firewall():
+    ckan = _Resp(403, "<html><title>403 Forbidden - CKAN</title>Need to be system administrator to administer</html>", {"Server": "nginx"})
+    assert "SYSADMIN" in mod.diagnose(ckan)
+    waf = _Resp(403, "<html><title>403 Forbidden</title>Request blocked</html>", {"Server": "Microsoft-Azure-Application-Gateway/v2", "x-azure-ref": "1"})
+    assert "firewall" in mod.diagnose(waf)
+    assert "could not tell" in mod.diagnose(_Resp(500, "oops"))
+
+
+def test_check_access_writes_nothing_and_reports_refusal(monkeypatch, capsys):
+    class S:
+        headers = {}
+
+        def get(self, url, timeout=0):
+            return _Resp(403, "<title>403</title>", {"Server": "x"})
+
+        def post(self, *a, **k):
+            raise AssertionError("--check-access must never POST")
+    monkeypatch.setattr(mod, "make_session", lambda: (S(), True))
+    monkeypatch.setattr(mod.sys, "argv", ["x", "--check-access"])
+    assert mod.main() == 1 and "ACCESS REFUSED" in capsys.readouterr().out
