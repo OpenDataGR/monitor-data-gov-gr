@@ -6,6 +6,9 @@ tools/hvd_third_level_inland_waterways.csv. A tag is created/edited through the 
 (POST /ckan-admin/vocabulary-management/tag/new and /tag/edit/<id>): it saves the CKAN tag AND its metadata (value_uri, labels, order).
 There is no API action for that, so this script does what the form does (GET the form for the CSRF token, POST each tag).
 
+TAG ORDER: the third level sits between 6.1 and 6.2 -- 6 MOBILITY 69, 6.1 = 70, 6.1.1-6.1.25 = 71-95, 6.2 = 96. The script sets the order of
+6.1 and 6.2 itself (no manual step); on staging it copies production but with that order.
+
 SAFE BY DEFAULT: without --apply it only READS the public vocabularies and prints what it would do. It never deletes a tag.
 
 PRODUCTION -- add the 25 third-level tags
@@ -42,6 +45,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_CSV = os.path.join(HERE, "hvd_third_level_inland_waterways.csv")
 UA = {"User-Agent": "DataGovGR-Dashboard/1.0"}
 PACE_SECONDS = 2.0
+# The tag ORDER: the third level sits between 6.1 and 6.2 (6 MOBILITY is 69). The CSV holds 6.1.1-6.1.25 = 71-95, so the two
+# existing tags around them are fixed here (6.1 and 6.2 have no order_index on production today).
+ORDER_FIXES = {"http://data.europa.eu/bna/c_b151a0ba": 70,    # 6.1  Inland waterways datasets
+               "http://data.europa.eu/bna/c_4b74ea13": 96}    # 6.2  Transport networks
 COMPARED = ("name", "label_el", "label_en", "description_el", "description_en", "order_index", "is_active")
 
 
@@ -96,10 +103,23 @@ def _norm(field, value):
     return (value or "").strip() or None
 
 
+def with_order_fixes(tags):
+    """Copies of `tags` where the ORDER_FIXES tags carry the intended order_index."""
+    return [dict(t, order_index=ORDER_FIXES[(t.get("value_uri") or "").strip()]) if (t.get("value_uri") or "").strip() in ORDER_FIXES else t
+            for t in tags]
+
+
+def order_updates(tags):
+    """[(tag, new_order)] for the existing tags whose order_index is not the intended one yet."""
+    return [(t, ORDER_FIXES[(t.get("value_uri") or "").strip()]) for t in tags
+            if (t.get("value_uri") or "").strip() in ORDER_FIXES and _norm("order_index", t.get("order_index")) != ORDER_FIXES[(t.get("value_uri") or "").strip()]]
+
+
 def source_tags(prod_tags, rows):
-    """What the copy must look like: production's live tags + the CSV's third-level ones (when production does not have them yet)."""
+    """What the copy must look like: production's live tags (with the intended order for 6.1 / 6.2) + the CSV's third-level ones
+    (when production does not have them yet)."""
     have = {(t.get("value_uri") or "").strip() for t in prod_tags}
-    return list(prod_tags) + [row_to_tag(r) for r in rows if r["value_uri"].strip() not in have]
+    return with_order_fixes(prod_tags) + [row_to_tag(r) for r in rows if r["value_uri"].strip() not in have]
 
 
 def plan_sync(source, target_tags):
@@ -245,16 +265,19 @@ def main():
         return 0 if not failed and not c2 and not u2 else 1
 
     to_add, skipped = plan(rows, tags)
-    print(f"CSV: {len(rows)} rows -> {len(to_add)} to add, {len(skipped)} skipped\n")
+    fixes = order_updates(tags)
+    print(f"CSV: {len(rows)} rows -> {len(to_add)} to add, {len(skipped)} skipped; tag order to fix on {len(fixes)} existing tag(s)\n")
+    for t_, new in fixes:
+        print(f"  ORDER {t_['name'][:50]:50} {t_.get('order_index')!r} -> {new}")
     for r, why in skipped:
         print(f"  skip  {r['tag_name'][:50]:50} ({why})")
     for r in to_add:
         print(f"  ADD   {r['suggested_number']:7} order {r['suggested_order_index']:>3}  {r['tag_name'][:52]:52} {r['value_uri'].rsplit('/', 1)[-1]}")
-    if not to_add:
+    if not to_add and not fixes:
         print("Nothing to do.")
         return 0
     if not a.apply:
-        print(f"\nPreview only. After the run the vocabulary would have {len(tags) + len(to_add)} tags. Use --apply to create them.")
+        print(f"\nPreview only. After the run the vocabulary would have {len(tags) + len(to_add)} tags. Use --apply to write.")
         return 0
 
     s, authed = make_session()
@@ -272,9 +295,19 @@ def main():
             print("     first failure -- stopping so nothing is half-understood.")
             break
         time.sleep(PACE_SECONDS)
+    if not failed:
+        for t_, new in fixes:
+            edit_url = f"{BASE}/ckan-admin/vocabulary-management/tag/edit/{t_['id']}"
+            tok = _open_form(s, edit_url, "label_el")
+            if not _post(s, edit_url, tag_payload(dict(t_, order_index=new), vocab_id, tok), f"order {t_['name'][:40]} -> {new}"):
+                failed += 1
+                print("     first failure -- stopping.")
+                break
+            time.sleep(PACE_SECONDS)
     _, after = read_vocabulary()
-    print(f"\nCreated {created}, failed {failed}. The vocabulary now has {len(after)} tags (expected {len(tags) + len(to_add)}).")
-    return 0 if not failed else 1
+    left = order_updates(after)
+    print(f"\nCreated {created}, failed {failed}. The vocabulary now has {len(after)} tags (expected {len(tags) + len(to_add)}); tag order still to fix: {len(left)}.")
+    return 0 if not failed and not left else 1
 
 
 if __name__ == "__main__":

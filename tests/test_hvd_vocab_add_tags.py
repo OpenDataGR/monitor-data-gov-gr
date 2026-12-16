@@ -22,6 +22,9 @@ def test_csv_is_the_25_third_level_concepts_with_clean_tag_names():
         assert r["tag_name"] == r["tag_name"].upper() and len(r["tag_name"]) <= 100
         assert r["label_el_suggested"].startswith(r["suggested_number"] + " ")
         assert r["suggested_number"].startswith("6.1.")
+    # the third level sits between 6.1 (70) and 6.2 (96): orders 71..95, consecutive, in number order
+    assert [int(r["suggested_order_index"]) for r in rows] == list(range(71, 96))
+    assert [r["suggested_number"] for r in rows] == [f"6.1.{i}" for i in range(1, 26)]
 
 
 def test_plan_skips_what_the_vocabulary_already_has_so_a_rerun_adds_nothing():
@@ -108,3 +111,25 @@ def test_copy_production_refuses_production_as_the_target(monkeypatch):
     monkeypatch.setattr(mod.sys, "argv", ["x", "--copy-production"])
     with pytest.raises(SystemExit):
         mod.main()
+
+
+def test_tag_order_puts_the_third_level_between_6_1_and_6_2():
+    rows = _rows()
+    o61, o62 = (mod.ORDER_FIXES["http://data.europa.eu/bna/c_b151a0ba"], mod.ORDER_FIXES["http://data.europa.eu/bna/c_4b74ea13"])
+    orders = [int(r["suggested_order_index"]) for r in rows]
+    assert o61 < min(orders) and max(orders) < o62 and (o61, o62) == (70, 96)
+
+
+def test_order_updates_only_for_the_tags_that_are_not_in_order_yet():
+    t61 = _tag("W", "http://data.europa.eu/bna/c_b151a0ba", order_index=None)
+    t62 = _tag("T", "http://data.europa.eu/bna/c_4b74ea13", order_index=96)
+    other = _tag("O", "http://x/o")
+    assert [(t["name"], n) for t, n in mod.order_updates([t61, t62, other])] == [("W", 70)]
+    assert mod.order_updates([dict(t61, order_index=70), t62]) == []
+
+
+def test_copy_source_carries_the_intended_order_even_when_production_is_not_fixed_yet():
+    prod = [_tag("W", "http://data.europa.eu/bna/c_b151a0ba", order_index=None), _tag("T", "http://data.europa.eu/bna/c_4b74ea13", order_index=None)]
+    src = {t["name"]: t["order_index"] for t in mod.source_tags(prod, _rows())}
+    assert src["W"] == 70 and src["T"] == 96 and len(src) == 2 + 25
+    assert prod[0]["order_index"] is None          # the input is not mutated
