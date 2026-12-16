@@ -227,6 +227,20 @@
 
           <!-- Mass Email section -->
           <div class="tab-pane fade" id="panel-mass-email">
+            {% if current_user_is_superadmin %}
+            <div class="card p-3 mb-3" id="meQuotaCard">
+              <h6 class="fw-semibold mb-1"><i class="bi bi-speedometer2 me-2"></i><span data-i18n="admin.me_quota_title">Monthly email quota</span></h6>
+              <p class="text-muted small mb-2" data-i18n="admin.me_quota_help">The most mass emails the monitor may send in a calendar month (your sending provider's cap). A send that does not fit is refused before anything is sent. 0 = no cap. The reserve is kept back for anything else that shares the account.</p>
+              <div class="row g-2 align-items-end">
+                <div class="col-sm-3"><label class="form-label small mb-0" for="meQuotaLimit" data-i18n="admin.me_quota_limit">Monthly limit</label>
+                  <input type="number" min="0" id="meQuotaLimit" class="form-control form-control-sm"></div>
+                <div class="col-sm-3"><label class="form-label small mb-0" for="meQuotaReserve" data-i18n="admin.me_quota_reserve">Reserve</label>
+                  <input type="number" min="0" id="meQuotaReserve" class="form-control form-control-sm" value="0"></div>
+                <div class="col-sm-auto"><button type="button" class="btn btn-primary btn-sm" onclick="_meSaveQuota()" data-i18n="admin.save">Save</button></div>
+              </div>
+              <div id="meQuotaStatus" class="small mt-2 text-muted"></div>
+            </div>
+            {% endif %}
             <div class="card p-4 mb-4">
               <h6 class="fw-semibold mb-1"><i class="bi bi-megaphone me-2"></i><span data-i18n="admin.compose">Compose</span></h6>
               <p class="text-muted small mb-3" data-i18n="admin.compose_desc">Send an announcement to some or all dashboard users.</p>
@@ -1070,6 +1084,11 @@
         'admin.me_diag_role': '{n} were left out by the role filter.',
         'admin.me_diag_org': '{n} were left out by the organization filters.',
         'admin.me_over_limit': 'Too many for one send (limit {max}). Narrow the criteria.',
+        'admin.me_quota_title': 'Monthly email quota',
+        'admin.me_quota_help': "The most mass emails the monitor may send in a calendar month (your sending provider's cap). A send that does not fit is refused before anything is sent. 0 = no cap. The reserve is kept back for anything else that shares the account (0 if the monitor has the quota to itself).",
+        'admin.me_quota_limit': 'Monthly limit', 'admin.me_quota_reserve': 'Reserve',
+        'admin.me_quota_status': 'Sent this month: {used}. Left: {remaining} of {limit} (resets {date}).',
+        'admin.me_quota_off': 'No cap is set, so nothing is checked.', 'admin.me_quota_saved': 'Saved.',
         'admin.me_quota_line': 'Monthly email quota: {remaining} of {limit} left (resets {date}).',
         'admin.me_over_quota': 'This is more than what is left, so the send would be refused. Narrow the audience or wait.',
         'admin.me_sample_note': 'First {n} shown.',
@@ -1320,6 +1339,11 @@
         'admin.me_diag_role': '{n} εξαιρέθηκαν από το φίλτρο ρόλου.',
         'admin.me_diag_org': '{n} εξαιρέθηκαν από τα φίλτρα οργανισμού.',
         'admin.me_over_limit': 'Πάρα πολλοί για μία αποστολή (όριο {max}). Περιορίστε τα κριτήρια.',
+        'admin.me_quota_title': 'Μηνιαίο όριο email',
+        'admin.me_quota_help': 'Το μέγιστο πλήθος μαζικών email που μπορεί να στείλει το monitor ανά ημερολογιακό μήνα (το όριο του παρόχου αποστολής). Μια αποστολή που δεν χωράει απορρίπτεται πριν σταλεί οτιδήποτε. 0 = χωρίς όριο. Το απόθεμα κρατιέται για ό,τι άλλο μοιράζεται τον λογαριασμό (0 αν το monitor έχει το όριο μόνο του).',
+        'admin.me_quota_limit': 'Μηνιαίο όριο', 'admin.me_quota_reserve': 'Απόθεμα',
+        'admin.me_quota_status': 'Στάλθηκαν αυτόν τον μήνα: {used}. Απομένουν: {remaining} από {limit} (ανανεώνεται {date}).',
+        'admin.me_quota_off': 'Δεν έχει οριστεί όριο, άρα δεν ελέγχεται τίποτα.', 'admin.me_quota_saved': 'Αποθηκεύτηκε.',
         'admin.me_quota_line': 'Μηνιαίο όριο email: απομένουν {remaining} από {limit} (ανανεώνεται {date}).',
         'admin.me_over_quota': 'Είναι περισσότεροι από όσους απομένουν, οπότε η αποστολή θα απορριφθεί. Περιορίστε το κοινό ή περιμένετε.',
         'admin.me_sample_note': 'Εμφανίζονται οι πρώτοι {n}.',
@@ -1823,7 +1847,34 @@
     const _meOrgs = new Set();
     const _meNorm = x => (x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
+    // Monthly quota card (superadmin only; the card is not rendered for anyone else)
+    function _meShowQuota(d) {
+      const lim = document.getElementById('meQuotaLimit');
+      if (!lim) return;
+      lim.value = d.limit; document.getElementById('meQuotaReserve').value = d.reserve;
+      const q = d.quota, st = document.getElementById('meQuotaStatus');
+      st.className = 'small mt-2 text-muted';
+      st.textContent = q ? t('admin.me_quota_status').replace('{used}', q.used).replace('{remaining}', q.remaining)
+                              .replace('{limit}', q.limit).replace('{date}', (q.resets_at || '').slice(0, 10))
+                         : t('admin.me_quota_off');
+    }
+    async function _meLoadQuota() {
+      if (!document.getElementById('meQuotaLimit')) return;
+      try { const r = await fetch('../api/admin/mass-email/quota'); if (r.ok) _meShowQuota(await r.json()); } catch (_) {}
+    }
+    async function _meSaveQuota() {
+      const st = document.getElementById('meQuotaStatus');
+      const resp = await fetch('../api/admin/mass-email/quota', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ limit: document.getElementById('meQuotaLimit').value, reserve: document.getElementById('meQuotaReserve').value || 0 }),
+      });
+      const d = await resp.json();
+      if (resp.ok) { _meShowQuota(d); st.classList.add('text-success'); st.textContent = t('admin.me_quota_saved') + ' ' + st.textContent; }
+      else { st.className = 'small mt-2 text-danger'; st.textContent = d.error || t('admin.failed'); }
+    }
+
     async function _loadMassEmailOptions() {
+      _meLoadQuota();
       try {
         const resp = await fetch('../api/admin/mass-email/options');
         if (!resp.ok) return;

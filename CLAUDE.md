@@ -465,6 +465,8 @@ case-less `Communication` per organization reached (source `mass-email`, Outboun
 time, refused (503) when SMTP isn't configured. **`admin_users.html` is a Jinja template: a literal `{{name}}` in it must be written
 `{{ '{{' }}name{{ '}}' }}`** or it renders as nothing. POSTs use the `d=<base64>` form (the WAF blocks raw HTML bodies). Tests: `tests/test_mass_email_audience.py`.
 
+**Quota is now a superadmin setting (2026-12-16):** a card at the top of the Mass Email tab (`/api/admin/mass-email/quota`, `AppSetting` key `email_quota`, `_quota_settings()`) sets the monthly limit and reserve and shows sent/left/reset; it beats the `.env` values (fallback only; a saved 0 = no cap); no restart needed. **The monitor no longer shares its SendGrid quota with the portal (user, 2026-12-16), so the reserve can be 0** -- the portal-mail caveat below is historical. `tests/test_email_quota.py`.
+
 **Monthly quota guard (2026-11-12).** The SendGrid account is capped at 1,000 emails a MONTH and the audience (all portal org users) is large and
 growing, with 2-3 mailings in a peak month. `EMAIL_MONTHLY_LIMIT` (0 = off, the default) and `EMAIL_MONTHLY_RESERVE` in `.env`. **The same SendGrid account also sends the data.gov.gr
 portal's own mail (activation, system messages)**, which this guard cannot see: the reserve must cover the portal's real monthly volume (SendGrid Stats)

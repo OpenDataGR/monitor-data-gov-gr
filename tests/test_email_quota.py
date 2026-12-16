@@ -116,3 +116,40 @@ def test_resuming_a_send_that_no_longer_fits_is_refused(app, monkeypatch):
     r = _admin_client(app).post(f"/api/admin/mass-email/jobs/{job.id}/resume")
     assert r.status_code == 409 and "left of this month's quota" in r.get_json()["error"]
     assert MassEmailJob.query.get(job.id).status == "cancelled"
+
+
+# ── the cap is a superadmin setting (AppSetting `email_quota`), the .env values are only the fallback ──
+
+def test_saved_setting_beats_the_environment(app, monkeypatch):
+    monkeypatch.setattr(config, "EMAIL_MONTHLY_LIMIT", 1000)
+    c = _admin_client(app)
+    r = c.post("/api/admin/mass-email/quota", json={"limit": 2500, "reserve": 100})
+    assert r.status_code == 200
+    q = appmod._email_quota()
+    assert q["limit"] == 2500 and q["reserve"] == 100 and q["remaining"] == 2400
+    assert c.get("/api/admin/mass-email/quota").get_json()["limit"] == 2500
+
+
+def test_saved_zero_means_no_cap_even_if_env_has_one(app, monkeypatch):
+    monkeypatch.setattr(config, "EMAIL_MONTHLY_LIMIT", 1000)
+    c = _admin_client(app)
+    assert c.post("/api/admin/mass-email/quota", json={"limit": 0, "reserve": 0}).status_code == 200
+    assert appmod._email_quota() is None
+
+
+def test_quota_setting_validation(app):
+    c = _admin_client(app)
+    for bad in ({"limit": "abc"}, {"limit": -1}, {"limit": 100, "reserve": 100}, {"limit": 100, "reserve": -5}):
+        assert c.post("/api/admin/mass-email/quota", json=bad).status_code == 400
+    assert c.get("/api/admin/mass-email/quota").get_json()["limit"] == config.EMAIL_MONTHLY_LIMIT
+
+
+def test_quota_setting_is_superadmin_only(app):
+    u = User(email="a@x.gr", is_admin=True, is_superadmin=False)
+    db.session.add(u)
+    db.session.commit()
+    c = app.test_client()
+    with c.session_transaction() as s:
+        s.update(user_id=u.id, user_email=u.email, is_admin=True, is_superadmin=False, allowed_tabs=None, org_scope=None)
+    assert c.get("/api/admin/mass-email/quota").status_code == 403
+    assert c.post("/api/admin/mass-email/quota", json={"limit": 5}).status_code == 403

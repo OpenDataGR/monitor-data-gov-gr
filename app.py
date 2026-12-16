@@ -12147,12 +12147,53 @@ def _email_configured() -> bool:
     return bool(config.SMTP_USERNAME and config.SMTP_PASSWORD and config.SENDGRID_FROM_EMAIL)
 
 
+def _quota_settings():
+    """(limit, reserve) of the monthly mass-email quota. A superadmin's saved setting (AppSetting `email_quota`, edited in the
+    Mass Email tab) wins over the EMAIL_MONTHLY_LIMIT / EMAIL_MONTHLY_RESERVE environment values, which are only the fallback
+    when nothing was ever saved. A saved limit of 0 means 'no cap'."""
+    try:
+        row = db.session.get(AppSetting, "email_quota")
+        raw = json.loads(row.value) if row and row.value else None
+        if isinstance(raw, dict):
+            return max(0, int(raw.get("limit") or 0)), max(0, int(raw.get("reserve") or 0))
+    except Exception:
+        pass
+    return max(0, config.EMAIL_MONTHLY_LIMIT), max(0, config.EMAIL_MONTHLY_RESERVE)
+
+
+@app.route("/api/admin/mass-email/quota", methods=["GET", "POST"])
+def admin_mass_email_quota():
+    """Superadmin: read or set the monthly mass-email cap. GET/POST return the saved values plus this month's usage."""
+    err = _require_superadmin()
+    if err:
+        return err
+    if freq.method == "POST":
+        body = freq.get_json(silent=True) or {}
+        try:
+            limit, reserve = int(body.get("limit")), int(body.get("reserve") or 0)
+        except (TypeError, ValueError):
+            return jsonify({"error": "limit and reserve must be whole numbers"}), 400
+        if limit < 0 or reserve < 0 or limit > 10_000_000:
+            return jsonify({"error": "limit and reserve must be 0 or more (limit 0 = no cap)"}), 400
+        if limit and reserve >= limit:
+            return jsonify({"error": "the reserve must be smaller than the limit"}), 400
+        value = json.dumps({"limit": limit, "reserve": reserve})
+        row = db.session.get(AppSetting, "email_quota") or AppSetting(key="email_quota")
+        row.value, row.updated_by_user_id = value, session.get("user_id")
+        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        db.session.add(row)
+        db.session.commit()
+        app.logger.warning("email quota changed by user %s: %s", session.get("user_id"), value)
+    limit, reserve = _quota_settings()
+    return jsonify({"limit": limit, "reserve": reserve, "quota": _email_quota()})
+
+
 def _email_quota():
     """The mass-email quota of the current calendar month (UTC), or None when no cap is configured (EMAIL_MONTHLY_LIMIT=0):
     {"limit", "reserve", "used", "remaining", "resets_at"}. `used` counts what the mass-email tools actually sent this month -- the
     recipients of audience sends marked sent plus the successes of the older pick-users sends. Mail the app sends on its own
     (invites, resets) is not counted: keep EMAIL_MONTHLY_RESERVE for it."""
-    limit = config.EMAIL_MONTHLY_LIMIT
+    limit, reserve = _quota_settings()
     if limit <= 0:
         return None
     now = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -12161,7 +12202,6 @@ def _email_quota():
     used = MassEmailRecipient.query.filter(MassEmailRecipient.status == "sent", MassEmailRecipient.sent_at >= start).count()
     used += int(db.session.query(db.func.coalesce(db.func.sum(MassEmailLog.success_count), 0))
                 .filter(MassEmailLog.sent_at >= start).scalar() or 0)
-    reserve = max(0, config.EMAIL_MONTHLY_RESERVE)
     return {"limit": limit, "reserve": reserve, "used": used, "remaining": max(0, limit - reserve - used),
             "resets_at": nxt.isoformat()}
 
