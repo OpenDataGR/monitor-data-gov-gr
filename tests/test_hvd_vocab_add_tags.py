@@ -52,3 +52,59 @@ def test_csrf_token_is_found_in_either_attribute_order():
     assert mod.csrf_token('<input type="hidden" name="_csrf_token" value="abc123">') == "abc123"
     assert mod.csrf_token('<input value="x&amp;y" name="_csrf_token">') == "x&y"
     assert mod.csrf_token("<form></form>") is None
+
+
+def test_targets_are_production_by_default_and_staging_on_request(monkeypatch, capsys):
+    assert mod.PRODUCTION == "https://data.gov.gr" and mod.STAGING == "https://staging.data.gov.gr"
+    seen = {}
+
+    def fake_vocab(session=None, base=None):
+        seen["base"] = base or mod.BASE
+        return "VID", [{"name": "X", "value_uri": "u", "vocabulary_id": "VID"}]
+    monkeypatch.setattr(mod, "read_vocabulary", fake_vocab)
+    for argv, want in ((["x"], mod.PRODUCTION), (["x", "--staging"], mod.STAGING), (["x", "--base", "https://h.example/"], "https://h.example")):
+        monkeypatch.setattr(mod.sys, "argv", argv)
+        assert mod.main() == 0
+        assert seen["base"] == want and f"TARGET: {want}" in capsys.readouterr().out
+    # a staging preview never writes: no --apply, no session was even built
+    monkeypatch.setattr(mod, "make_session", lambda: (_ for _ in ()).throw(AssertionError("must not authenticate in a preview")))
+    monkeypatch.setattr(mod.sys, "argv", ["x", "--staging"])
+    assert mod.main() == 0
+
+
+def _tag(name, uri, **kw):
+    d = {"id": "id-" + name, "name": name, "value_uri": uri, "label_el": "1. A", "label_en": "A", "description_el": None,
+         "description_en": None, "order_index": 1, "is_active": True}
+    d.update(kw)
+    return d
+
+
+def test_source_is_production_plus_only_the_csv_tags_it_lacks():
+    rows = _rows()
+    prod = [_tag("P1", "http://x/p1")]
+    assert len(mod.source_tags(prod, rows)) == 26
+    with_one = prod + [_tag("W", rows[0]["value_uri"])]
+    assert len(mod.source_tags(with_one, rows)) == 2 + 24
+
+
+def test_sync_plan_creates_updates_and_leaves_extras_alone():
+    src = [_tag("A", "u1"), _tag("B", "u2", label_el="2. B", order_index=5), _tag("C", "u3")]
+    tgt = [_tag("A", "u1"), _tag("B", "u2", label_el="B", order_index=None), _tag("ONLY", "u9")]
+    create, update, extra = mod.plan_sync(src, tgt)
+    assert [c["name"] for c in create] == ["C"]
+    assert [u[0]["name"] for u in update] == ["B"] and set(update[0][2]) == {"label_el", "order_index"}
+    assert [e["name"] for e in extra] == ["ONLY"]
+    # identical (None vs "" and True vs missing count as equal) -> nothing to do
+    assert mod.plan_sync([_tag("A", "u1", description_en="")], [_tag("A", "u1", description_en=None, is_active=None)]) == ([], [], [])
+
+
+def test_tag_payload_copies_description_order_and_active_flag():
+    d = mod.tag_payload(_tag("A", "u1", description_en="d", order_index=None, is_active=False), "VID", "T")
+    assert d["description_en"] == "d" and d["order_index"] == "" and d["is_active"] == "false" and d["_csrf_token"] == "T"
+
+
+def test_copy_production_refuses_production_as_the_target(monkeypatch):
+    import pytest
+    monkeypatch.setattr(mod.sys, "argv", ["x", "--copy-production"])
+    with pytest.raises(SystemExit):
+        mod.main()
