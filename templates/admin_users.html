@@ -240,6 +240,7 @@
                   <button type="button" class="btn btn-outline-secondary btn-sm" onmousedown="event.preventDefault()" onclick="_meInsertField('first_name')" data-i18n="admin.me_field_first_name">First name</button>
                   <button type="button" class="btn btn-outline-secondary btn-sm" onmousedown="event.preventDefault()" onclick="_meInsertField('last_name')" data-i18n="admin.me_field_last_name">Last name</button>
                   <button type="button" class="btn btn-outline-secondary btn-sm" onmousedown="event.preventDefault()" onclick="_meInsertField('organization')" data-i18n="admin.me_field_organization">Organization</button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm" onmousedown="event.preventDefault()" onclick="_meInsertField('org_block')" data-i18n="admin.me_field_org_block">Per-organization text</button>
                 </div>
                 <div class="row g-2">
                   <div class="col-md-6">
@@ -250,6 +251,15 @@
                     <label class="form-label mb-0 text-muted" for="meFallbackOrg" data-i18n="admin.me_fallback_org">If a person has no organization, write:</label>
                     <input type="text" id="meFallbackOrg" class="form-control form-control-sm" maxlength="60" autocomplete="off">
                   </div>
+                </div>
+                <div class="mt-2 pt-2 border-top">
+                  <label class="form-label mb-0 text-muted" for="meBlocksFile" data-i18n="admin.me_blocks_label">Per-organization text (optional): a JSON file {"organization-slug": "text", ...}</label>
+                  <div class="d-flex gap-2 align-items-center">
+                    <input type="file" id="meBlocksFile" accept=".json,application/json" class="form-control form-control-sm" onchange="_meLoadBlocks(this)">
+                    <button type="button" class="btn btn-outline-secondary btn-sm text-nowrap" onclick="_meClearBlocks()" data-i18n="admin.me_blocks_clear">Remove</button>
+                  </div>
+                  <div id="meBlocksInfo" class="mt-1 text-muted"></div>
+                  <div class="text-muted" data-i18n="admin.me_blocks_help">Put {{ '{{' }}org_block{{ '}}' }} in the message where each organization's own text goes. Only organizations in the file are written to; each person gets the text of their own organization.</div>
                 </div>
               </div>
               <div class="mb-2">
@@ -1064,6 +1074,13 @@
         'admin.me_over_quota': 'This is more than what is left, so the send would be refused. Narrow the audience or wait.',
         'admin.me_sample_note': 'First {n} shown.',
         'admin.me_merge_help': 'Personalise each email: click a field to insert it where your cursor is. It is replaced by each recipient\'s own details.',
+        'admin.me_field_org_block': 'Per-organization text',
+        'admin.me_blocks_label': 'Per-organization text (optional): a JSON file {"organization-slug": "text", ...}',
+        'admin.me_blocks_clear': 'Remove',
+        'admin.me_blocks_help': 'Put the field "Per-organization text" in the message where each organization\'s own text goes. Only organizations in the file are written to; each person gets the text of their own organization.',
+        'admin.me_blocks_loaded': 'Loaded text for {n} organization(s).',
+        'admin.me_blocks_bad': 'That file is not a valid JSON object of {slug: text}.',
+        'admin.me_diag_blocks_none': '{n} organization(s) in the file have no recipient with these roles: {list}',
         'admin.me_field_last_name': 'Last name',
         'admin.me_field_first_name': 'First name',
         'admin.me_field_organization': 'Organization',
@@ -1307,6 +1324,13 @@
         'admin.me_over_quota': 'Είναι περισσότεροι από όσους απομένουν, οπότε η αποστολή θα απορριφθεί. Περιορίστε το κοινό ή περιμένετε.',
         'admin.me_sample_note': 'Εμφανίζονται οι πρώτοι {n}.',
         'admin.me_merge_help': 'Εξατομίκευση κάθε email: πατήστε ένα πεδίο για να μπει εκεί που βρίσκεται ο δρομέας. Αντικαθίσταται με τα στοιχεία κάθε παραλήπτη.',
+        'admin.me_field_org_block': 'Κείμενο ανά οργανισμό',
+        'admin.me_blocks_label': 'Κείμενο ανά οργανισμό (προαιρετικό): αρχείο JSON {"slug-οργανισμού": "κείμενο", ...}',
+        'admin.me_blocks_clear': 'Αφαίρεση',
+        'admin.me_blocks_help': 'Βάλτε το πεδίο «Κείμενο ανά οργανισμό» στο μήνυμα, εκεί που θα μπει το δικό του κείμενο κάθε οργανισμού. Γράφουμε μόνο στους οργανισμούς του αρχείου· κάθε παραλήπτης παίρνει το κείμενο του δικού του οργανισμού.',
+        'admin.me_blocks_loaded': 'Φορτώθηκε κείμενο για {n} οργανισμό(ούς).',
+        'admin.me_blocks_bad': 'Το αρχείο δεν είναι έγκυρο αντικείμενο JSON της μορφής {slug: κείμενο}.',
+        'admin.me_diag_blocks_none': '{n} οργανισμός(οί) του αρχείου δεν έχουν παραλήπτη με αυτούς τους ρόλους: {list}',
         'admin.me_field_last_name': 'Επώνυμο',
         'admin.me_field_first_name': 'Μικρό όνομα',
         'admin.me_field_organization': 'Οργανισμός',
@@ -1876,12 +1900,45 @@
       document.getElementById('meThresholdWrap').classList.toggle('d-none', document.getElementById('meQualityStatus').value !== 'dcat_pass_below');
     }
 
+    let _meOrgBlocks = null;                 // {slug: text} from the uploaded file, or null
+
+    function _meLoadBlocks(input) {
+      const f = input.files && input.files[0], info = document.getElementById('meBlocksInfo');
+      if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => {
+        try {
+          const o = JSON.parse(rd.result);
+          if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('shape');
+          const clean = {};
+          Object.entries(o).forEach(([k, v]) => { if (typeof v === 'string' && v.trim()) clean[k] = v; });
+          if (!Object.keys(clean).length) throw new Error('empty');
+          _meOrgBlocks = clean;
+          info.textContent = t('admin.me_blocks_loaded').replace('{n}', Object.keys(clean).length);
+        } catch (e) {
+          _meOrgBlocks = null; input.value = '';
+          info.textContent = t('admin.me_blocks_bad');
+        }
+        _meCriteriaChanged();
+      };
+      rd.readAsText(f, 'utf-8');
+    }
+
+    function _meClearBlocks() {
+      _meOrgBlocks = null;
+      document.getElementById('meBlocksFile').value = '';
+      document.getElementById('meBlocksInfo').textContent = '';
+      _meCriteriaChanged();
+    }
+
     function _meAudience() {
       const vals = sel => [...document.querySelectorAll(sel)].map(i => i.value);
       const criteria = {orgs: [..._meOrgs].sort(), roles: [...new Set(vals('#meRoles input:checked'))], categories: vals('#meCategories input:checked')};
       const status = document.getElementById('meQualityStatus').value;
       if (status) criteria.quality = {status, threshold: parseInt(document.getElementById('meQualityThreshold').value, 10) || 50};
-      return {pools: vals('.me-pool:checked'), criteria};
+      const aud = {pools: vals('.me-pool:checked'), criteria};
+      if (_meOrgBlocks) aud.org_blocks = _meOrgBlocks;
+      return aud;
     }
 
     function _setMassEmailMode(mode) {
@@ -1918,6 +1975,7 @@
         if (d.no_matching_org) notes.push(t('admin.me_diag_no_org').replace('{n}', d.no_matching_org));
         if (d.role_filtered) notes.push(t('admin.me_diag_role').replace('{n}', d.role_filtered));
         if (d.org_filtered) notes.push(t('admin.me_diag_org').replace('{n}', d.org_filtered));
+        if ((d.blocks_without_recipients || []).length) notes.push(t('admin.me_diag_blocks_none').replace('{n}', d.blocks_without_recipients.length).replace('{list}', d.blocks_without_recipients.slice(0, 12).join(', ')));
         let over = data.total > data.max_recipients ? `<div class="text-danger">${t('admin.me_over_limit').replace('{max}', data.max_recipients)}</div>` : '';
         if (data.quota) {   // the provider's monthly cap: a send that would not fit is refused up front
           const qd = (data.quota.resets_at || '').slice(0, 10);

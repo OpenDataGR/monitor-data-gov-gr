@@ -599,6 +599,7 @@ class MassEmailRecipient(db.Model):
     org_title  = db.Column(db.String(300))     # the first / primary organization, for {{organization}}
     orgs_json = db.Column(db.Text)            # [[slug, title], ...] every organization, for logging in Communications
     pools      = db.Column(db.String(60))      # contacts,members,users (comma-separated)
+    block_html = db.Column(db.Text)            # this recipient's per-organization text for {{org_block}} (safe HTML, see app._org_blocks_html)
     status     = db.Column(db.String(12), nullable=False, default="pending", index=True)  # pending | sent | failed
     error      = db.Column(db.String(300))
     sent_at    = db.Column(db.DateTime)

@@ -532,6 +532,9 @@ if _is_main_process():
             if 'pkg_type' not in _cols:   # package type (dataset / data-service), stamped on every run -- see the model's comment
                 db.session.execute(text(f'ALTER TABLE {_tbl} ADD COLUMN pkg_type VARCHAR(30)'))
         db.session.commit()
+        if 'block_html' not in [c['name'] for c in _insp.get_columns('mass_email_recipients')]:
+            db.session.execute(text('ALTER TABLE mass_email_recipients ADD COLUMN block_html TEXT'))   # per-organization text of a send
+            db.session.commit()
 
 
 # ── Auth ──────────────────────────────────────────────────────────────────────
@@ -11744,7 +11747,7 @@ _MASS_EMAIL_POOLS = ("contacts", "members", "users")
 _MASS_EMAIL_ROLES = ("org_central_admin", "org_admin", "org_editor", "org_member", "data_governance_officer", "data_steward",
                      "portal_sysadmin", "dashboard_admin", "dashboard_superadmin")
 _MASS_EMAIL_QUALITY = ("hvd_issues", "hvd_all_compliant", "no_hvd_checked", "dcat_pass_below")
-_MASS_EMAIL_MERGE_FIELDS = ("name", "first_name", "last_name", "organization")
+_MASS_EMAIL_MERGE_FIELDS = ("name", "first_name", "last_name", "organization", "org_block")
 _MASS_EMAIL_STALE_AFTER = 120   # seconds without a heartbeat before a "running" job is treated as killed
 _EMAIL_ADDRESS_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _CONTACT_TYPE_ROLE = {
@@ -11952,6 +11955,79 @@ def _resolve_mass_email_audience(pools, criteria) -> dict:
     return {"recipients": recipients, "diagnostics": diag}
 
 
+_MAX_ORG_BLOCKS, _MAX_ORG_BLOCK_CHARS = 500, 20000
+
+
+def _block_text_to_html(text: str) -> str:
+    """Plain text from an uploaded per-organization file -> safe HTML: everything is escaped; a run of lines starting
+    with "- " becomes a bulleted list, other lines are joined with <br>. No markup from the file survives."""
+    out, items, para = [], [], []
+
+    def flush_para():
+        if para:
+            out.append("<p>" + "<br>".join(para) + "</p>")
+            para.clear()
+
+    def flush_items():
+        if items:
+            out.append("<ul>" + "".join(f"<li>{i}</li>" for i in items) + "</ul>")
+            items.clear()
+    for line in str(text or "").replace("\r\n", "\n").split("\n"):
+        line = line.strip()
+        if line.startswith("- "):
+            flush_para()
+            items.append(_html_escape(line[2:].strip()))
+        elif line:
+            flush_items()
+            para.append(_html_escape(line))
+        else:
+            flush_items()
+            flush_para()
+    flush_items()
+    flush_para()
+    return "".join(out)
+
+
+def _clean_org_blocks(raw) -> dict:
+    """{slug: plain text} from the admin panel -> {slug: safe HTML}; empty / invalid entries are dropped."""
+    if not isinstance(raw, dict):
+        return {}
+    blocks = {}
+    for slug, text in list(raw.items())[:_MAX_ORG_BLOCKS]:
+        if isinstance(slug, str) and slug.strip() and isinstance(text, str) and text.strip():
+            blocks[slug.strip()] = _block_text_to_html(text[:_MAX_ORG_BLOCK_CHARS])
+    return blocks
+
+
+def _resolve_audience_with_blocks(audience: dict, require_block_in=()) -> dict:
+    """_resolve_mass_email_audience plus the optional per-organization text. With `org_blocks` the audience is narrowed
+    to the organizations that HAVE a block, and each recipient gets `block_html` (the blocks of their organizations;
+    several are headed by the organization's title). Diagnostics gain `blocks_without_recipients` (slugs).
+    Raises MassEmailAudienceError when the message uses {{org_block}} without blocks, or blocks without the field."""
+    blocks = _clean_org_blocks(audience.get("org_blocks"))
+    uses_field = any(re.search(r"\{\{\s*org_block\s*(?:\|[^}]*)?\}\}", t or "") for t in require_block_in)
+    if require_block_in and uses_field and not blocks:
+        raise MassEmailAudienceError("The message contains {{org_block}} but no per-organization text was loaded.")
+    if require_block_in and blocks and not uses_field:
+        raise MassEmailAudienceError("Per-organization text is loaded but the message does not contain {{org_block}}.")
+    criteria = dict(audience.get("criteria") or {}) if isinstance(audience.get("criteria"), dict) else {}
+    if blocks:
+        chosen = {o for o in (criteria.get("orgs") or []) if isinstance(o, str) and o}
+        wanted = (set(blocks) & chosen) if chosen else set(blocks)
+        criteria["orgs"] = sorted(wanted) or ["\0none"]      # an empty list would mean "no organization filter"
+    resolved = _resolve_mass_email_audience(audience.get("pools"), criteria)
+    if blocks:
+        titles = _org_title_by_slug()
+        reached = set()
+        for r in resolved["recipients"]:
+            mine = [(s, t) for s, t in r["orgs"] if s in blocks and (not criteria.get("orgs") or s in criteria["orgs"])]
+            reached |= {s for s, _t in mine}
+            r["block_html"] = "".join((f"<h4>{_html_escape(t or titles.get(s, s))}</h4>" if len(mine) > 1 else "") + blocks[s] for s, t in mine)
+        resolved["diagnostics"]["blocks_without_recipients"] = sorted(set(blocks) - reached)
+        resolved["diagnostics"]["organizations_with_block"] = len(blocks)
+    return resolved
+
+
 _MERGE_FIELD_RE = re.compile(r"\{\{\s*([A-Za-z_]+)\s*(?:\|([^}]*))?\}\}")
 
 
@@ -11962,6 +12038,8 @@ def _render_mass_email(text: str, values: dict, escape: bool = True) -> str:
         key = m.group(1).lower()
         if key not in _MASS_EMAIL_MERGE_FIELDS:
             return m.group(0)
+        if key == "org_block":      # already-safe HTML built by _org_blocks_html; meaningless in a plain-text subject
+            return (values.get(key) or "") if escape else ""
         val = (values.get(key) or "").strip() or (m.group(2) or "").strip()
         return _html_escape(val) if escape else val
     return _MERGE_FIELD_RE.sub(sub, text or "")
@@ -11977,11 +12055,13 @@ def _merge_values_for(rec) -> dict:
     if isinstance(rec, dict):
         orgs = rec.get("orgs") or []
         name, first, org = rec.get("name") or "", rec.get("first_name") or "", orgs[0][1] if orgs else ""
+        block = rec.get("block_html") or ""
     else:
         name, first, org = rec.name or "", rec.first_name or "", rec.org_title or ""
+        block = rec.block_html or ""
     # the last name is what follows the first name in the full name (exact for contacts, whose name is first + last)
     last = name[len(first):].strip() if first and name.startswith(first) else ""
-    return {"name": name, "first_name": first, "last_name": last, "organization": org}
+    return {"name": name, "first_name": first, "last_name": last, "organization": org, "org_block": block}
 
 
 def _mass_email_job_dict(job, with_failures: bool = False) -> dict:
@@ -12106,7 +12186,7 @@ def _start_mass_email_job(subject: str, html: str, audience: dict, log_comms: bo
         if not _mass_email_job_dict(j)["interrupted"]:
             return jsonify({"error": "Another mass email is still being sent -- wait for it to finish."}), 409
     try:
-        resolved = _resolve_mass_email_audience(audience.get("pools"), audience.get("criteria"))
+        resolved = _resolve_audience_with_blocks(audience, require_block_in=(subject, html))
     except MassEmailAudienceError as exc:
         return jsonify({"error": str(exc)}), exc.status
     recipients = resolved["recipients"]
@@ -12130,7 +12210,8 @@ def _start_mass_email_job(subject: str, html: str, audience: dict, log_comms: bo
     for r in recipients:
         db.session.add(MassEmailRecipient(
             job_id=job.id, email=r["email"], name=r["name"], first_name=r["first_name"],
-            org_title=r["orgs"][0][1] if r["orgs"] else "", orgs_json=json.dumps(r["orgs"]), pools=",".join(r["pools"])))
+            org_title=r["orgs"][0][1] if r["orgs"] else "", orgs_json=json.dumps(r["orgs"]), pools=",".join(r["pools"]),
+            block_html=r.get("block_html") or None))
     db.session.commit()
     threading.Thread(target=_run_mass_email_job, args=(job.id,), daemon=True).start()
     return jsonify({"ok": True, "job_id": job.id, "total": len(recipients)})
@@ -12158,7 +12239,7 @@ def admin_mass_email_audience():
         return err
     body = _decode_payload()
     try:
-        resolved = _resolve_mass_email_audience(body.get("pools"), body.get("criteria"))
+        resolved = _resolve_audience_with_blocks({"pools": body.get("pools"), "criteria": body.get("criteria"), "org_blocks": body.get("org_blocks")})
     except MassEmailAudienceError as exc:
         return jsonify({"error": str(exc)}), exc.status
     recs = resolved["recipients"]
@@ -12191,10 +12272,11 @@ def admin_mass_email_test():
     audience = body.get("audience")
     if isinstance(audience, dict):
         try:
-            recs = _resolve_mass_email_audience(audience.get("pools"), audience.get("criteria"))["recipients"]
+            recs = _resolve_audience_with_blocks(audience, require_block_in=(subject, html))["recipients"]
             sample = recs[0] if recs else sample
-        except MassEmailAudienceError:
-            pass
+        except MassEmailAudienceError as exc:
+            if "org_block" in str(exc):          # the per-organization text and the message disagree: say so
+                return jsonify({"error": str(exc)}), exc.status
     me = User.query.get(session.get("user_id"))
     if not me or not me.email:
         return jsonify({"error": "Your account has no email address"}), 400
