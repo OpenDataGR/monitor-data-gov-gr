@@ -119,3 +119,4 @@ def test_tracking_info_gives_the_url(app, monkeypatch):
     monkeypatch.setattr(config, "SENDGRID_EVENT_SECRET", "s3cret")
     d = c.get("/api/admin/mass-email/delivery-tracking").get_json()
     assert d["configured"] and d["url"].endswith("/api/email-sync/sendgrid-events/s3cret")
+    assert d["url"].startswith("https://")   # never the request's own (http behind the gateway) scheme

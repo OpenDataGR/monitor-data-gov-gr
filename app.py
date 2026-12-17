@@ -12271,7 +12271,9 @@ def admin_mass_email_delivery_tracking():
         return err
     if not config.SENDGRID_EVENT_SECRET:
         return jsonify({"configured": False, "url": None})
-    return jsonify({"configured": True, "url": freq.url_root.rstrip("/") + url_for(
+    # PUBLIC_BASE_URL (https), not request.url_root: behind the gateway the app sees plain http, and a webhook POST to an http URL
+    # would be redirected to https and arrive as a GET.
+    return jsonify({"configured": True, "url": config.PUBLIC_BASE_URL + url_for(
         "sendgrid_events_webhook", secret=config.SENDGRID_EVENT_SECRET)})
 
 
