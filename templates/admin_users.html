@@ -505,6 +505,19 @@
                present for now -- removed once this page's been verified
                handling real traffic). -->
           <div class="tab-pane fade" id="panel-contact-review">
+            {% if current_user_is_superadmin %}
+            <div class="card p-4 mb-3" id="csyncCard">
+              <h6 class="fw-semibold mb-1"><i class="bi bi-file-earmark-arrow-up me-2"></i><span data-i18n="admin.csync_title">Update contacts from a file</span></h6>
+              <p class="text-muted small mb-2" data-i18n="admin.csync_help">Upload the cleaned contact file (sheet "Contacts"). Preview first: nothing is written until you press Apply. People missing from the directory are added; for people already there only EMPTY fields are filled and missing contact types / organizations are added. A different existing value is never overwritten: it is listed as a conflict.</p>
+              <div class="row g-2 align-items-end">
+                <div class="col-md-6"><input type="file" id="csyncFile" accept=".xlsx" class="form-control form-control-sm" onchange="_csyncReset()"></div>
+                <div class="col-auto"><button type="button" class="btn btn-outline-primary btn-sm" onclick="_csyncRun(false)" data-i18n="admin.csync_preview">Preview</button></div>
+                <div class="col-auto"><button type="button" class="btn btn-primary btn-sm" id="csyncApply" onclick="_csyncRun(true)" disabled data-i18n="admin.csync_apply">Apply</button></div>
+              </div>
+              <div id="csyncStatus" class="small mt-2 text-muted"></div>
+              <div id="csyncResult" class="mt-2"></div>
+            </div>
+            {% endif %}
             <div class="card p-4">
               <div class="d-flex justify-content-between align-items-center mb-1">
                 <h6 class="fw-semibold mb-0"><i class="bi bi-person-lines-fill me-2"></i><span data-i18n="admin.contact_review_title">Contacts to Review</span></h6>
@@ -1016,6 +1029,16 @@
         'admin.nav_users': 'Users', 'admin.nav_mass_email': 'Mass Email', 'admin.nav_system': 'System',
         'admin.nav_mail_parser': 'Mail Parser', 'admin.nav_contact_review': 'Contacts to Review',
         'admin.contact_review_title': 'Contacts to Review',
+        'admin.csync_title': 'Update contacts from a file',
+        'admin.csync_help': 'Upload the cleaned contact file (sheet "Contacts"). Preview first: nothing is written until you press Apply. People missing from the directory are added; for people already there only EMPTY fields are filled and missing contact types / organizations are added. A different existing value is never overwritten: it is listed as a conflict.',
+        'admin.csync_preview': 'Preview', 'admin.csync_apply': 'Apply',
+        'admin.csync_counts': 'In the file: {in_file}. To add: {add}. To update: {update}. Unchanged: {unchanged}. Conflicts (not applied): {conflicts}. Ambiguous e-mail: {ambiguous}. Skipped: {skipped}.',
+        'admin.csync_done': 'Applied. Added {added}, updated {updated}.',
+        'admin.csync_pick': 'Choose the .xlsx file first.', 'admin.csync_confirm': 'Add {add} and update {update} contacts?',
+        'admin.csync_h_add': 'To add', 'admin.csync_h_update': 'To update (fills empty fields only)', 'admin.csync_h_conflicts': 'Conflicts (kept as they are; edit by hand if the file is right)',
+        'admin.csync_h_ambiguous': 'Ambiguous (one e-mail on several contacts, not changed)', 'admin.csync_h_skipped': 'Skipped',
+        'admin.csync_col_person': 'Person', 'admin.csync_col_org': 'Organization', 'admin.csync_col_change': 'Change',
+        'admin.csync_col_field': 'Field', 'admin.csync_col_now': 'In the CRM', 'admin.csync_col_file': 'In the file',
         'admin.contact_review_desc': "Everyone a processed email named who isn't a registered contact yet -- approve as a new contact, merge into an existing one, or drop the flag. Resolving one automatically finishes attaching whatever case/communication it unblocks.",
         'admin.contact_review_none': 'Nothing waiting on a decision right now.',
         'admin.contact_review_modal_title': 'Resolve Contact',
@@ -1274,6 +1297,16 @@
         'admin.nav_users': 'Χρήστες', 'admin.nav_mass_email': 'Μαζική Αποστολή', 'admin.nav_system': 'Σύστημα',
         'admin.nav_mail_parser': 'Ανάλυση Email', 'admin.nav_contact_review': 'Επαφές προς Έλεγχο',
         'admin.contact_review_title': 'Επαφές προς Έλεγχο',
+        'admin.csync_title': 'Ενημέρωση επαφών από αρχείο',
+        'admin.csync_help': 'Ανεβάστε το καθαρισμένο αρχείο επαφών (φύλλο "Contacts"). Πρώτα προεπισκόπηση: δεν γράφεται τίποτα μέχρι να πατήσετε Εφαρμογή. Όσοι λείπουν από τον κατάλογο προστίθενται· σε όσους υπάρχουν συμπληρώνονται μόνο τα ΚΕΝΑ πεδία και προστίθενται οι ρόλοι/φορείς που λείπουν. Διαφορετική υπάρχουσα τιμή δεν αντικαθίσταται ποτέ: εμφανίζεται ως σύγκρουση.',
+        'admin.csync_preview': 'Προεπισκόπηση', 'admin.csync_apply': 'Εφαρμογή',
+        'admin.csync_counts': 'Στο αρχείο: {in_file}. Προς προσθήκη: {add}. Προς ενημέρωση: {update}. Αμετάβλητες: {unchanged}. Συγκρούσεις (δεν εφαρμόζονται): {conflicts}. Αμφίσημο email: {ambiguous}. Παραλείφθηκαν: {skipped}.',
+        'admin.csync_done': 'Εφαρμόστηκε. Προστέθηκαν {added}, ενημερώθηκαν {updated}.',
+        'admin.csync_pick': 'Επιλέξτε πρώτα το αρχείο .xlsx.', 'admin.csync_confirm': 'Προσθήκη {add} και ενημέρωση {update} επαφών;',
+        'admin.csync_h_add': 'Προς προσθήκη', 'admin.csync_h_update': 'Προς ενημέρωση (συμπληρώνονται μόνο κενά πεδία)', 'admin.csync_h_conflicts': 'Συγκρούσεις (μένουν ως έχουν· διορθώστε χειροκίνητα αν το αρχείο είναι σωστό)',
+        'admin.csync_h_ambiguous': 'Αμφίσημα (ένα email σε πολλές επαφές, δεν αλλάζουν)', 'admin.csync_h_skipped': 'Παραλείφθηκαν',
+        'admin.csync_col_person': 'Άτομο', 'admin.csync_col_org': 'Φορέας', 'admin.csync_col_change': 'Αλλαγή',
+        'admin.csync_col_field': 'Πεδίο', 'admin.csync_col_now': 'Στο CRM', 'admin.csync_col_file': 'Στο αρχείο',
         'admin.contact_review_desc': 'Όσοι εμφανίστηκαν σε επεξεργασμένο email αλλά δεν είναι ακόμα καταχωρημένη επαφή -- εγκρίνετε ως νέα επαφή, συγχωνεύστε με υπάρχουσα, ή απορρίψτε την επισήμανση. Η επίλυση ολοκληρώνει αυτόματα την επισύναψη όποιας υπόθεσης/επικοινωνίας ξεμπλοκάρει.',
         'admin.contact_review_none': 'Δεν εκκρεμεί καμία απόφαση αυτή τη στιγμή.',
         'admin.contact_review_modal_title': 'Επίλυση Επαφής',
@@ -1885,6 +1918,37 @@
       const d = await resp.json();
       if (resp.ok) { _meShowQuota(d); st.classList.add('text-success'); st.textContent = t('admin.me_quota_saved') + ' ' + st.textContent; }
       else { st.className = 'small mt-2 text-danger'; st.textContent = d.error || t('admin.failed'); }
+    }
+
+    // Contacts sync (preview, then apply)
+    function _csyncReset() { const b = document.getElementById('csyncApply'); if (b) b.disabled = true; }
+    function _csyncTable(title, head, rows) {
+      if (!rows.length) return '';
+      return `<h6 class="mt-3 mb-1 small fw-semibold">${esc(title)} (${rows.length})</h6><div style="max-height:260px;overflow:auto"><table class="table table-sm small mb-0"><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    }
+    async function _csyncRun(apply) {
+      const f = document.getElementById('csyncFile').files[0], st = document.getElementById('csyncStatus');
+      if (!f) { st.className = 'small mt-2 text-danger'; st.textContent = t('admin.csync_pick'); return; }
+      const fd = new FormData(); fd.append('file', f); fd.append('apply', apply ? '1' : '0');
+      st.className = 'small mt-2 text-muted'; st.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+      let d; try { const r = await fetch('../api/contacts/sync', { method: 'POST', body: fd }); d = await r.json(); if (!r.ok) throw new Error(d.error || r.status); }
+      catch (e) { st.className = 'small mt-2 text-danger'; st.textContent = String(e.message || e); return; }
+      const c = d.counts;
+      if (apply && !confirm(t('admin.csync_confirm').replace('{add}', c.add).replace('{update}', c.update))) { st.textContent = ''; return; }
+      st.className = 'small mt-2 text-muted';
+      st.textContent = (d.applied ? t('admin.csync_done').replace('{added}', d.done.added).replace('{updated}', d.done.updated) + ' ' : '')
+        + t('admin.csync_counts').replace(/\{(\w+)\}/g, (_, k) => c[k]);
+      document.getElementById('csyncApply').disabled = !!d.applied || (c.add + c.update) === 0;
+      const nm = x => [x.first_name, x.last_name].filter(Boolean).join(' ') || x.name || '';
+      document.getElementById('csyncResult').innerHTML =
+        _csyncTable(t('admin.csync_h_add'), [t('admin.csync_col_person'), 'Email', t('admin.csync_col_org'), t('admin.csync_col_change')],
+          d.add.map(x => [nm(x), x.email, x.org_label, x.contact_type])) +
+        _csyncTable(t('admin.csync_h_update'), [t('admin.csync_col_person'), 'Email', t('admin.csync_col_org'), t('admin.csync_col_change')],
+          d.update.map(x => [x.name, x.email, x.org, [...Object.entries(x.fill).map(([k, v]) => k + ' = ' + v), ...x.add_types.map(v => '+ ' + v), ...(x.add_org ? ['+ ' + x.add_org.label] : [])].join('; ')])) +
+        _csyncTable(t('admin.csync_h_conflicts'), [t('admin.csync_col_person'), 'Email', t('admin.csync_col_field'), t('admin.csync_col_now'), t('admin.csync_col_file')],
+          d.conflicts.map(x => [x.name, x.email, x.field, x.current, x.file])) +
+        _csyncTable(t('admin.csync_h_ambiguous'), ['Email', 'ids'], d.ambiguous.map(x => [x.email, x.ids.join(', ')])) +
+        _csyncTable(t('admin.csync_h_skipped'), ['Email', ''], d.skipped.map(x => [x.email, x.reason]));
     }
 
     function _meShowReplyTo(d) {

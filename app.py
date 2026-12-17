@@ -14,6 +14,7 @@ import multiprocessing
 import redis
 import requests
 import smtplib
+import contacts_sync
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email import policy as email_policy
@@ -9427,6 +9428,96 @@ def contacts_import():
     except Exception as exc:
         db.session.rollback()
         return jsonify({"error": str(exc)}), 500
+
+
+def _hrms_label_lookup():
+    """normalised HRMS label -> code (fetches the register when the cache is empty, like the importer)."""
+    hrms_orgs = _HRMS_CACHE.get("data") or []
+    if not hrms_orgs:
+        try:
+            r = requests.get("https://hrms.gov.gr/api/public/organizations", timeout=15,
+                             headers={"User-Agent": "DataGovGR-Dashboard/1.0"})
+            if r.status_code == 200:
+                raw = r.json()
+                orgs = raw.get("data", raw) if isinstance(raw, dict) else raw
+                hrms_orgs = [{"code": o["code"], "label": o["preferredLabel"]} for o in orgs
+                             if o.get("preferredLabel") and o.get("code")]
+                _HRMS_CACHE["data"] = hrms_orgs
+                _HRMS_CACHE["fetched_at"] = time.time()
+        except Exception:
+            pass
+    return {contacts_sync.norm(o.get("label", "")): o.get("code") for o in hrms_orgs if contacts_sync.norm(o.get("label", ""))}
+
+
+@app.route("/api/contacts/sync", methods=["POST"])
+def contacts_sync_route():
+    """Superadmin: merge a cleaned contact workbook (tools/build_contacts_sync.py) into the Contacts directory.
+    Form fields: file (.xlsx, sheet 'Contacts'), apply ('1' to write; anything else = PREVIEW, nothing is changed).
+    Adds missing people, fills EMPTY fields and adds contact types/organizations of the ones already there; a differing non-empty value is
+    reported as a conflict and never overwritten (see contacts_sync.py)."""
+    err = _require_superadmin()
+    if err:
+        return err
+    from openpyxl import load_workbook
+    file = freq.files.get("file")
+    if not file or not (file.filename or "").lower().endswith(".xlsx"):
+        return jsonify({"error": "Upload the cleaned .xlsx file"}), 400
+    raw = file.read(_CONTACTS_IMPORT_MAX_BYTES + 1)
+    if len(raw) > _CONTACTS_IMPORT_MAX_BYTES:
+        return jsonify({"error": "File too large (max 5MB)"}), 413
+    try:
+        wb = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+        incoming = contacts_sync.clean_workbook_rows(wb["Contacts"] if "Contacts" in wb.sheetnames else wb[wb.sheetnames[0]])
+    except Exception as exc:
+        return jsonify({"error": f"Could not read the file: {exc}"}), 400
+    lookup = _hrms_label_lookup()
+    existing = []
+    for c in OrgContact.query.all():
+        d = c.to_dict()
+        d["org_codes"] = d.get("org_codes") or []
+        existing.append(d)
+    result = contacts_sync.plan(existing, incoming, lambda label: lookup.get(contacts_sync.norm(label), ""))
+    applied = {"added": 0, "updated": 0}
+    if (freq.form.get("apply") or "") == "1":
+        by_id = {c["id"]: c for c in existing}
+        try:
+            for row in result["add"]:
+                tel, mobile = _fix_tel_mobile(row.get("tel"), row.get("mobile"))
+                db.session.add(OrgContact(
+                    org_code=row["org_code"], org_label=row.get("org_label") or None,
+                    first_name=row.get("first_name") or None, last_name=row.get("last_name") or None,
+                    position=row.get("position") or None, contact_type=row.get("contact_type") or None,
+                    email=row["email"], tel=tel, mobile=mobile))
+                applied["added"] += 1
+            for ch in result["update"]:
+                obj = db.session.get(OrgContact, ch["id"])
+                if obj is None:
+                    continue
+                vals = contacts_sync.updated_values(by_id[ch["id"]], ch)
+                for k, v in vals.items():
+                    if k == "org_codes":
+                        obj.org_codes = json.dumps(v, ensure_ascii=False)
+                    else:
+                        setattr(obj, k, v)
+                if "tel" in vals or "mobile" in vals:
+                    obj.tel, obj.mobile = _fix_tel_mobile(obj.tel, obj.mobile)
+                applied["updated"] += 1
+            db.session.commit()
+        except Exception as exc:
+            db.session.rollback()
+            app.logger.exception("contacts sync failed")
+            return jsonify({"error": str(exc)}), 500
+        app.logger.warning("contacts sync applied by user %s: %s", session.get("user_id"), applied)
+    return jsonify({
+        "applied": (freq.form.get("apply") or "") == "1", "done": applied,
+        "counts": {"in_file": len(incoming), "add": len(result["add"]), "update": len(result["update"]),
+                   "conflicts": len(result["conflicts"]), "ambiguous": len(result["ambiguous"]),
+                   "unchanged": result["unchanged"], "skipped": len(result["skipped"])},
+        "add": [{k: r.get(k, "") for k in ("email", "first_name", "last_name", "org_label", "contact_type", "position", "tel", "mobile")}
+                for r in result["add"][:2000]],
+        "update": result["update"][:2000], "conflicts": result["conflicts"][:2000],
+        "ambiguous": result["ambiguous"][:500], "skipped": result["skipped"][:500],
+    })
 
 
 @app.route("/api/contacts/fix-org-codes", methods=["POST"])
