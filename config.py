@@ -36,6 +36,8 @@ SMTP_USERNAME       = os.environ.get("SMTP_USERNAME", "").strip()
 SMTP_PASSWORD       = os.environ.get("SMTP_PASSWORD", "").strip()
 SENDGRID_FROM_EMAIL = os.environ.get("SENDGRID_FROM_EMAIL", "").strip()
 SENDGRID_FROM_NAME  = os.environ.get("SENDGRID_FROM_NAME", "data.gov.gr Monitor").strip()
+# Where replies go when the From address is a no-reply one (optional; empty = no Reply-To header).
+EMAIL_REPLY_TO      = os.environ.get("EMAIL_REPLY_TO", "").strip()
 # The email provider's monthly cap (this SendGrid account: 1,000 a month). 0 = no cap known, nothing is enforced. A mass email that would
 # not fit in what is left of the month is REFUSED before anything is sent (otherwise it half-sends and the rest fail). THE SAME SENDGRID ACCOUNT
 # ALSO SENDS THE data.gov.gr PORTAL'S OWN MAIL (account activation, system messages), and the mass-email count cannot see any of it: set

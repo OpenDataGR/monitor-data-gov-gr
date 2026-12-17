@@ -1686,6 +1686,8 @@ def send_email(to: str, subject: str, html: str, text: str = None) -> None:
     msg["Subject"] = subject
     msg["From"]    = f"{config.SENDGRID_FROM_NAME} <{config.SENDGRID_FROM_EMAIL}>"
     msg["To"]      = to
+    if getattr(config, "EMAIL_REPLY_TO", ""):
+        msg["Reply-To"] = config.EMAIL_REPLY_TO
     msg.attach(MIMEText(text or re.sub("<[^<]+?>", "", html), "plain"))
     msg.attach(MIMEText(html, "html"))
 
