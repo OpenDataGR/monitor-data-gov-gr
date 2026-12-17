@@ -208,7 +208,7 @@ def _login(client, **kw):
 def mail(monkeypatch):
     sent = []
 
-    def fake(to, subject, html, text=None):
+    def fake(to, subject, html, text=None, unique_args=None):
         if "fail" in to:
             raise RuntimeError("mailbox full")
         sent.append((to, subject, html))

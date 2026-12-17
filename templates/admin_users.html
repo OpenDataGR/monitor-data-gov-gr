@@ -247,6 +247,10 @@
                 <div class="col-sm-auto"><button type="button" class="btn btn-primary btn-sm" onclick="_meSaveReplyTo()" data-i18n="admin.save">Save</button></div>
               </div>
               <div id="meReplyToStatus" class="small mt-2 text-muted"></div>
+              <hr class="my-3">
+              <h6 class="fw-semibold mb-1"><i class="bi bi-envelope-check me-2"></i><span data-i18n="admin.me_track_title">Delivery tracking (bounces)</span></h6>
+              <p class="text-muted small mb-2" data-i18n="admin.me_track_help">SendGrid only tells us a mail was accepted. To also see bounces and delivered mails here, paste this address into SendGrid: Settings > Mail Settings > Event Webhook (tick Delivered, Deferred, Bounced, Dropped, Spam Reports).</p>
+              <div id="meTrackBox" class="small text-muted"></div>
             </div>
             {% endif %}
             <div class="card p-4 mb-4">
@@ -1147,6 +1151,11 @@
         'admin.me_send_confirm_summary': 'You are about to send this email to {n} people. It cannot be recalled.',
         'admin.me_started': 'Sending to {n} people in the background.',
         'admin.me_progress': 'Sent {sent} of {total} · {failed} failed · {pending} waiting',
+        'admin.me_track_title': 'Delivery tracking (bounces)',
+        'admin.me_track_help': 'SendGrid only tells us a mail was accepted. To also see bounces and delivered mails here, paste this address into SendGrid: Settings > Mail Settings > Event Webhook (tick Delivered, Deferred, Bounced, Dropped, Spam Reports).',
+        'admin.me_track_unset': 'Not on yet: set SENDGRID_EVENT_SECRET (a long random string) in the server .env and restart; the address to paste into SendGrid then appears here.',
+        'admin.me_delivery': 'Reported by SendGrid: {delivered} delivered · {bounced} bounced · {spam} spam reports',
+        'admin.me_bounces': '{n} bounced',
         'admin.me_status_running': 'Sending…',
         'admin.me_status_done': 'Finished',
         'admin.me_status_cancelling': 'Cancelling…',
@@ -1415,6 +1424,11 @@
         'admin.me_send_confirm_summary': 'Πρόκειται να στείλετε αυτό το email σε {n} άτομα. Δεν μπορεί να ανακληθεί.',
         'admin.me_started': 'Αποστολή σε {n} άτομα στο παρασκήνιο.',
         'admin.me_progress': 'Στάλθηκαν {sent} από {total} · {failed} απέτυχαν · {pending} σε αναμονή',
+        'admin.me_track_title': 'Παρακολούθηση παράδοσης (αναπηδήσεις)',
+        'admin.me_track_help': 'Το SendGrid μάς λέει μόνο ότι το μήνυμα έγινε δεκτό. Για να βλέπετε εδώ και τις αναπηδήσεις (bounces) και τις παραδόσεις, επικολλήστε αυτή τη διεύθυνση στο SendGrid: Settings > Mail Settings > Event Webhook (επιλέξτε Delivered, Deferred, Bounced, Dropped, Spam Reports).',
+        'admin.me_track_unset': 'Δεν έχει ενεργοποιηθεί: ορίστε το SENDGRID_EVENT_SECRET (μια μεγάλη τυχαία συμβολοσειρά) στο .env του διακομιστή και κάντε επανεκκίνηση· η διεύθυνση για το SendGrid θα εμφανιστεί εδώ.',
+        'admin.me_delivery': 'Από το SendGrid: {delivered} παραδόθηκαν · {bounced} αναπήδησαν · {spam} αναφορές spam',
+        'admin.me_bounces': '{n} αναπήδησαν',
         'admin.me_status_running': 'Αποστολή…',
         'admin.me_status_done': 'Ολοκληρώθηκε',
         'admin.me_status_cancelling': 'Ακύρωση…',
@@ -1972,8 +1986,18 @@
       else { st.className = 'small mt-2 text-danger'; st.textContent = d.error || t('admin.failed'); }
     }
 
+    async function _meLoadTracking() {
+      const box = document.getElementById('meTrackBox'); if (!box) return;
+      try {
+        const r = await fetch('../api/admin/mass-email/delivery-tracking'); if (!r.ok) return;
+        const d = await r.json();
+        if (!d.configured) { box.textContent = t('admin.me_track_unset'); return; }
+        box.innerHTML = '<input type="text" readonly class="form-control form-control-sm" onclick="this.select()" value="' + esc(d.url) + '">';
+      } catch (_) {}
+    }
+
     async function _loadMassEmailOptions() {
-      _meLoadQuota(); _meLoadReplyTo();
+      _meLoadQuota(); _meLoadReplyTo(); _meLoadTracking();
       try {
         const resp = await fetch('../api/admin/mass-email/options');
         if (!resp.ok) return;
@@ -2298,6 +2322,9 @@
         <div class="d-flex justify-content-between small mb-1"><strong>${esc(job.subject)}</strong><span>${t('admin.me_status_' + label)}</span></div>
         <div class="progress mb-2" style="height:8px"><div class="progress-bar ${job.failed ? 'bg-warning' : ''}" style="width:${pct}%"></div></div>
         <div class="small">${t('admin.me_progress').replace('{sent}', job.sent).replace('{failed}', job.failed).replace('{pending}', job.pending).replace('{total}', job.total)}</div>
+        ${(job.delivered || job.bounced || job.spam_reports) ? `<div class="small mt-1">${t('admin.me_delivery').replace('{delivered}', job.delivered).replace('{bounced}', job.bounced).replace('{spam}', job.spam_reports)}</div>` : ''}
+        ${(job.bounces || []).length ? `<details class="small mt-2"><summary class="text-danger">${t('admin.me_bounces').replace('{n}', job.bounced)}</summary>
+          <ul class="mb-0">${job.bounces.slice(0, 100).map(b => `<li>${esc(b.email)} — ${esc(b.reason || b.kind || '')}</li>`).join('')}</ul></details>` : ''}
         ${job.interrupted ? `<div class="small text-warning mt-1">${t('admin.me_interrupted')}</div>` : ''}
         ${canCancel ? `<button class="btn btn-outline-danger btn-sm mt-2" onclick="_meJobAction('cancel')">${t('admin.me_cancel')}</button>` : ''}
         ${canResume ? `<button class="btn btn-outline-primary btn-sm mt-2" onclick="_meJobAction('resume')">${t('admin.me_resume')}</button>` : ''}

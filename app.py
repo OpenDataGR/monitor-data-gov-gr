@@ -536,6 +536,11 @@ if _is_main_process():
         if 'block_html' not in [c['name'] for c in _insp.get_columns('mass_email_recipients')]:
             db.session.execute(text('ALTER TABLE mass_email_recipients ADD COLUMN block_html TEXT'))   # per-organization text of a send
             db.session.commit()
+        _mer_cols = [c['name'] for c in _insp.get_columns('mass_email_recipients')]
+        for _col, _ddl in (('delivery', 'VARCHAR(20)'), ('delivery_detail', 'VARCHAR(300)'), ('delivery_at', 'TIMESTAMP')):
+            if _col not in _mer_cols:   # SendGrid delivery events (bounce / delivered ...)
+                db.session.execute(text(f'ALTER TABLE mass_email_recipients ADD COLUMN {_col} {_ddl}'))
+                db.session.commit()
 
 
 # ── Auth ──────────────────────────────────────────────────────────────────────
@@ -548,6 +553,9 @@ _PUBLIC_PATHS = ("/login", "/logout", "/forgot-password", "/set-password", "/rob
 # so it's only public -- i.e. reachable at all -- once that secret is configured.
 if config.EMAIL_INBOUND_SECRET:
     _PUBLIC_PATHS += (f"/api/email-sync/inbound-webhook/{config.EMAIL_INBOUND_SECRET}",)
+# Same for SendGrid's Event Webhook (bounces / delivered), which has its own secret.
+if config.SENDGRID_EVENT_SECRET:
+    _PUBLIC_PATHS += (f"/api/email-sync/sendgrid-events/{config.SENDGRID_EVENT_SECRET}",)
 
 # Dashboard sidebar tabs, in the order they appear. "overview" is the landing
 # tab and is always included so a restricted user is never left with nothing.
@@ -1691,9 +1699,10 @@ def _reply_to_setting() -> str:
     return (getattr(config, "EMAIL_REPLY_TO", "") or "").strip()
 
 
-def send_email(to: str, subject: str, html: str, text: str = None) -> None:
+def send_email(to: str, subject: str, html: str, text: str = None, unique_args: dict = None) -> None:
     """Send an email via SendGrid's SMTP relay. Raises on failure — callers decide
-    whether that should surface to the user or just get logged."""
+    whether that should surface to the user or just get logged. `unique_args` (strings) ride along in the X-SMTPAPI header
+    and come back in SendGrid's event webhook, which is how a bounce is matched to the recipient row."""
     if not (config.SMTP_USERNAME and config.SMTP_PASSWORD and config.SENDGRID_FROM_EMAIL):
         raise RuntimeError("SMTP is not configured (SMTP_USERNAME / SMTP_PASSWORD / SENDGRID_FROM_EMAIL)")
     msg = MIMEMultipart("alternative")
@@ -1703,6 +1712,8 @@ def send_email(to: str, subject: str, html: str, text: str = None) -> None:
     reply_to = _reply_to_setting()
     if reply_to:
         msg["Reply-To"] = reply_to
+    if unique_args:
+        msg["X-SMTPAPI"] = json.dumps({"unique_args": {str(k): str(v) for k, v in unique_args.items()}})
     msg.attach(MIMEText(text or re.sub("<[^<]+?>", "", html), "plain"))
     msg.attach(MIMEText(html, "html"))
 
@@ -12183,10 +12194,85 @@ def _mass_email_job_dict(job, with_failures: bool = False) -> dict:
         "created_at": job.created_at.isoformat() if job.created_at else None,
         "finished_at": job.finished_at.isoformat() if job.finished_at else None,
     }
+    dcounts = dict(db.session.query(MassEmailRecipient.delivery, db.func.count())
+                   .filter(MassEmailRecipient.job_id == job.id, MassEmailRecipient.delivery.isnot(None))
+                   .group_by(MassEmailRecipient.delivery).all())
+    out["delivered"] = dcounts.get("delivered", 0)
+    out["bounced"] = dcounts.get("bounce", 0) + dcounts.get("dropped", 0)
+    out["spam_reports"] = dcounts.get("spamreport", 0)
+    out["deferred"] = dcounts.get("deferred", 0)
     if with_failures:
         out["failures"] = [{"email": r.email, "error": r.error}
                            for r in MassEmailRecipient.query.filter_by(job_id=job.id, status="failed").limit(100).all()]
+        out["bounces"] = [{"email": r.email, "kind": r.delivery, "reason": r.delivery_detail}
+                          for r in MassEmailRecipient.query.filter(
+                              MassEmailRecipient.job_id == job.id, MassEmailRecipient.delivery.in_(("bounce", "dropped")))
+                          .order_by(MassEmailRecipient.email).limit(500).all()]
     return out
+
+
+# SendGrid event -> (rank, stored value). A later event only replaces an earlier one of LOWER OR EQUAL rank: a temporary
+# "deferred" never hides a "delivered", and a late "bounce" (asynchronous bounces arrive after "delivered") beats it.
+_SG_EVENT_RANK = {"deferred": (1, "deferred"), "delivered": (2, "delivered"), "dropped": (3, "dropped"),
+                  "bounce": (3, "bounce"), "spamreport": (4, "spamreport")}
+
+
+def _apply_sendgrid_events(events) -> int:
+    """Stores the delivery outcome of each event on its MassEmailRecipient (matched by the `rid` unique arg we send, and the
+    address as a cross-check). Returns how many rows changed. Unknown / unmatched / irrelevant events (open, click, ...) are ignored."""
+    changed = 0
+    for ev in events if isinstance(events, list) else []:
+        if not isinstance(ev, dict):
+            continue
+        rank = _SG_EVENT_RANK.get(str(ev.get("event") or ""))
+        try:
+            rid = int(str(ev.get("rid")))
+        except (TypeError, ValueError):
+            continue
+        if not rank:
+            continue
+        r = db.session.get(MassEmailRecipient, rid)
+        if r is None or (ev.get("email") or "").strip().lower() != (r.email or "").strip().lower():
+            continue
+        current = _SG_EVENT_RANK.get(r.delivery or "", (0, None))[0]
+        if rank[0] < current:
+            continue
+        detail = str(ev.get("reason") or ev.get("response") or ev.get("type") or "")[:300] or None
+        r.delivery, r.delivery_detail = rank[1], detail
+        try:
+            ts = int(ev.get("timestamp"))
+            r.delivery_at = datetime.fromtimestamp(ts, timezone.utc).replace(tzinfo=None)
+        except (TypeError, ValueError, OverflowError, OSError):
+            r.delivery_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        changed += 1
+    db.session.commit()
+    return changed
+
+
+@app.route("/api/email-sync/sendgrid-events/<secret>", methods=["POST"])
+@csrf.exempt
+def sendgrid_events_webhook(secret):
+    """SendGrid's Event Webhook (delivered / bounce / dropped / deferred / spamreport). Like the inbound-parse webhook it is gated
+    only by a secret path segment (SENDGRID_EVENT_SECRET); unset = 404. A batch is a JSON array, up to a few hundred events."""
+    if not config.SENDGRID_EVENT_SECRET or not secrets.compare_digest(secret, config.SENDGRID_EVENT_SECRET):
+        return jsonify({"error": "not found"}), 404
+    events = freq.get_json(silent=True)
+    if not isinstance(events, list):
+        return jsonify({"error": "expected a JSON array of events"}), 400
+    n = _apply_sendgrid_events(events[:5000])
+    return jsonify({"ok": True, "updated": n})
+
+
+@app.route("/api/admin/mass-email/delivery-tracking", methods=["GET"])
+def admin_mass_email_delivery_tracking():
+    """Superadmin: the URL to paste into SendGrid's Event Webhook (Settings > Mail Settings), or configured=false."""
+    err = _require_superadmin()
+    if err:
+        return err
+    if not config.SENDGRID_EVENT_SECRET:
+        return jsonify({"configured": False, "url": None})
+    return jsonify({"configured": True, "url": freq.url_root.rstrip("/") + url_for(
+        "sendgrid_events_webhook", secret=config.SENDGRID_EVENT_SECRET)})
 
 
 def _log_mass_email_communications(job) -> None:
@@ -12230,7 +12316,7 @@ def _run_mass_email_job(job_id: int) -> None:
                 values = _merge_values_for(r)
                 try:
                     send_email(r.email, _render_mass_email(job.subject, values, escape=False),
-                               _render_mass_email(job.message_html, values))
+                               _render_mass_email(job.message_html, values), unique_args={"rid": r.id})
                     r.status, r.sent_at = "sent", datetime.now(timezone.utc).replace(tzinfo=None)
                 except Exception as exc:
                     r.status, r.error = "failed", str(exc)[:300]

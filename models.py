@@ -603,6 +603,11 @@ class MassEmailRecipient(db.Model):
     status     = db.Column(db.String(12), nullable=False, default="pending", index=True)  # pending | sent | failed
     error      = db.Column(db.String(300))
     sent_at    = db.Column(db.DateTime)
+    # What SendGrid reported AFTER accepting the mail (event webhook, see app.sendgrid_events_webhook): NULL = nothing heard,
+    # else deferred | delivered | bounce | dropped | spamreport. `status` above is only "SendGrid accepted it".
+    delivery        = db.Column(db.String(20), index=True)
+    delivery_detail = db.Column(db.String(300))
+    delivery_at     = db.Column(db.DateTime)
 
 
 STALE_CASE_DAYS = 14  # an open case idle this many days is flagged as stale (treated as "No Response")

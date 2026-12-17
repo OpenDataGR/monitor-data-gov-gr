@@ -51,6 +51,8 @@ EMAIL_MONTHLY_RESERVE = int(os.environ.get("EMAIL_MONTHLY_RESERVE", "0") or 0)
 # POSTs itself, so this is the only thing standing between the endpoint and
 # anyone who guesses the URL. Unset -> the endpoint is unreachable (fails closed).
 EMAIL_INBOUND_SECRET = os.environ.get("EMAIL_INBOUND_SECRET", "").strip()
+# Secret path segment of the SendGrid Event Webhook (bounces / delivered) -- empty = the endpoint does not exist.
+SENDGRID_EVENT_SECRET = os.environ.get("SENDGRID_EVENT_SECRET", "").strip()
 
 ENDPOINTS_TO_MONITOR = [
     {"name": "Portal Homepage",  "url": "https://data.gov.gr/",                          "critical": True},
