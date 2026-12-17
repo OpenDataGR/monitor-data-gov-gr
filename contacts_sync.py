@@ -31,6 +31,10 @@ def norm(s) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
+def _digits(s) -> str:
+    return re.sub(r"\D", "", str(s or ""))
+
+
 def norm_email(s) -> str:
     return str(s or "").strip().lower()
 
@@ -111,12 +115,17 @@ def plan(existing: list, incoming: list, org_code_for) -> dict:
                 continue
             if not cur:
                 fill[f] = new
+            elif f == "tel" and _digits(new) and _digits(new) in _digits(cur):
+                continue  # the CRM kept several numbers in one cell and the file's is one of them: not a difference
             elif norm(new) != norm(cur):
                 conflicts.append({"id": target["id"], "email": email, "name": name, "field": f, "current": cur, "file": new})
         have = set(split_types(target.get("contact_type")))
         add_types = [t for t in split_types(row.get("contact_type")) if t not in have]
         known = {o.get("code") for o in (target.get("org_codes") or [])} | {target.get("org_code")}
-        add_org = {"code": code or label, "label": label} if label and (code or label) not in known else None
+        known_labels = {norm(o.get("label")) for o in (target.get("org_codes") or [])} | {norm(target.get("org_label"))}
+        # the same organization stored under another code (HRMS code vs the label typed at import) is NOT a new organization
+        add_org = ({"code": code or label, "label": label}
+                   if label and (code or label) not in known and norm(label) not in known_labels else None)
         res["conflicts"].extend(conflicts)
         if fill or add_types or add_org:
             res["update"].append({"id": target["id"], "email": email, "name": name, "org": target.get("org_label") or "",

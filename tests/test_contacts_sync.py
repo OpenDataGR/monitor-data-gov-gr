@@ -55,6 +55,17 @@ def test_new_organization_is_added_to_org_codes():
     assert [o["code"] for o in cs.updated_values(_existing(), u)["org_codes"]] == ["A", "B"]
 
 
+def test_same_organization_under_another_code_is_not_added_twice():
+    r = cs.plan([_existing(org_code="Org A", org_label="Org A")], [_row(contact_type="Org Editor", position="", tel="")], lambda l: "HRMS-1")
+    assert r["update"] == [] and r["unchanged"] == 1
+
+
+def test_several_numbers_in_one_cell_are_not_a_conflict_and_the_mobile_is_filled():
+    r = cs.plan([_existing(tel="2131319189 - 6952008893")],
+                [_row(tel="2131319189", mobile="6952008893", contact_type="Org Editor", position="")], lambda l: "A")
+    assert r["conflicts"] == [] and r["update"][0]["fill"] == {"mobile": "6952008893"}
+
+
 def test_one_email_on_two_contacts_is_ambiguous_unless_org_matches():
     two = [_existing(id=1), _existing(id=2, org_code="B")]
     assert cs.plan(two, [_row()], lambda l: "Z")["ambiguous"] == [{"email": "ann@x.gr", "ids": [1, 2]}]
