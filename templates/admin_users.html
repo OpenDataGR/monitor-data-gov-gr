@@ -239,6 +239,14 @@
                 <div class="col-sm-auto"><button type="button" class="btn btn-primary btn-sm" onclick="_meSaveQuota()" data-i18n="admin.save">Save</button></div>
               </div>
               <div id="meQuotaStatus" class="small mt-2 text-muted"></div>
+              <hr class="my-3">
+              <h6 class="fw-semibold mb-1"><i class="bi bi-reply me-2"></i><span data-i18n="admin.me_replyto_title">Reply-to address</span></h6>
+              <p class="text-muted small mb-2" data-i18n="admin.me_replyto_help">Replies to the monitor's emails (which are sent from a no-reply address) go here. Leave empty for none.</p>
+              <div class="row g-2 align-items-end">
+                <div class="col-sm-6"><input type="email" id="meReplyTo" class="form-control form-control-sm" placeholder="name@example.gr"></div>
+                <div class="col-sm-auto"><button type="button" class="btn btn-primary btn-sm" onclick="_meSaveReplyTo()" data-i18n="admin.save">Save</button></div>
+              </div>
+              <div id="meReplyToStatus" class="small mt-2 text-muted"></div>
             </div>
             {% endif %}
             <div class="card p-4 mb-4">
@@ -1090,6 +1098,9 @@
         'admin.me_quota_status': 'Sent this month: {used}. Left: {remaining} of {limit} (resets {date}).',
         'admin.me_quota_off': 'No cap is set, so nothing is checked.', 'admin.me_quota_saved': 'Saved.',
         'admin.me_quota_line': 'Monthly email quota: {remaining} of {limit} left (resets {date}).',
+        'admin.me_replyto_title': 'Reply-to address',
+        'admin.me_replyto_help': "Replies to the monitor's emails (which are sent from a no-reply address) go here. Leave empty for none.",
+        'admin.me_replyto_none': 'No reply-to address is set.', 'admin.me_replyto_now': 'Replies go to {addr}.',
         'admin.me_over_quota': 'This is more than what is left, so the send would be refused. Narrow the audience or wait.',
         'admin.me_sample_note': 'First {n} shown.',
         'admin.me_merge_help': 'Personalise each email: click a field to insert it where your cursor is. It is replaced by each recipient\'s own details.',
@@ -1345,6 +1356,9 @@
         'admin.me_quota_status': 'Στάλθηκαν αυτόν τον μήνα: {used}. Απομένουν: {remaining} από {limit} (ανανεώνεται {date}).',
         'admin.me_quota_off': 'Δεν έχει οριστεί όριο, άρα δεν ελέγχεται τίποτα.', 'admin.me_quota_saved': 'Αποθηκεύτηκε.',
         'admin.me_quota_line': 'Μηνιαίο όριο email: απομένουν {remaining} από {limit} (ανανεώνεται {date}).',
+        'admin.me_replyto_title': 'Διεύθυνση απαντήσεων (Reply-To)',
+        'admin.me_replyto_help': 'Οι απαντήσεις στα email του monitor (που στέλνονται από διεύθυνση no-reply) πηγαίνουν εδώ. Αφήστε κενό για καμία.',
+        'admin.me_replyto_none': 'Δεν έχει οριστεί διεύθυνση απαντήσεων.', 'admin.me_replyto_now': 'Οι απαντήσεις πηγαίνουν στο {addr}.',
         'admin.me_over_quota': 'Είναι περισσότεροι από όσους απομένουν, οπότε η αποστολή θα απορριφθεί. Περιορίστε το κοινό ή περιμένετε.',
         'admin.me_sample_note': 'Εμφανίζονται οι πρώτοι {n}.',
         'admin.me_merge_help': 'Εξατομίκευση κάθε email: πατήστε ένα πεδίο για να μπει εκεί που βρίσκεται ο δρομέας. Αντικαθίσταται με τα στοιχεία κάθε παραλήπτη.',
@@ -1873,8 +1887,29 @@
       else { st.className = 'small mt-2 text-danger'; st.textContent = d.error || t('admin.failed'); }
     }
 
+    function _meShowReplyTo(d) {
+      const inp = document.getElementById('meReplyTo'); if (!inp) return;
+      inp.value = d.reply_to || '';
+      const st = document.getElementById('meReplyToStatus'); st.className = 'small mt-2 text-muted';
+      st.textContent = d.reply_to ? t('admin.me_replyto_now').replace('{addr}', d.reply_to) : t('admin.me_replyto_none');
+    }
+    async function _meLoadReplyTo() {
+      if (!document.getElementById('meReplyTo')) return;
+      try { const r = await fetch('../api/admin/mass-email/reply-to'); if (r.ok) _meShowReplyTo(await r.json()); } catch (_) {}
+    }
+    async function _meSaveReplyTo() {
+      const st = document.getElementById('meReplyToStatus');
+      const resp = await fetch('../api/admin/mass-email/reply-to', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reply_to: document.getElementById('meReplyTo').value }),
+      });
+      const d = await resp.json();
+      if (resp.ok) { _meShowReplyTo(d); st.classList.add('text-success'); st.textContent = t('admin.me_quota_saved') + ' ' + st.textContent; }
+      else { st.className = 'small mt-2 text-danger'; st.textContent = d.error || t('admin.failed'); }
+    }
+
     async function _loadMassEmailOptions() {
-      _meLoadQuota();
+      _meLoadQuota(); _meLoadReplyTo();
       try {
         const resp = await fetch('../api/admin/mass-email/options');
         if (!resp.ok) return;

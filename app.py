@@ -1677,6 +1677,19 @@ def _api_headers():
     return h
 
 
+def _reply_to_setting() -> str:
+    """The Reply-To address for outgoing mail: a superadmin's saved value (AppSetting `email_reply_to`, Mass Email tab) wins over the
+    EMAIL_REPLY_TO environment value (the fallback when nothing was ever saved). A saved empty value = no Reply-To header.
+    Never raises: mail must still go out when the setting cannot be read (no app context, DB hiccup)."""
+    try:
+        row = db.session.get(AppSetting, "email_reply_to")
+        if row is not None:
+            return (row.value or "").strip()
+    except Exception:
+        pass
+    return (getattr(config, "EMAIL_REPLY_TO", "") or "").strip()
+
+
 def send_email(to: str, subject: str, html: str, text: str = None) -> None:
     """Send an email via SendGrid's SMTP relay. Raises on failure — callers decide
     whether that should surface to the user or just get logged."""
@@ -1686,8 +1699,9 @@ def send_email(to: str, subject: str, html: str, text: str = None) -> None:
     msg["Subject"] = subject
     msg["From"]    = f"{config.SENDGRID_FROM_NAME} <{config.SENDGRID_FROM_EMAIL}>"
     msg["To"]      = to
-    if getattr(config, "EMAIL_REPLY_TO", ""):
-        msg["Reply-To"] = config.EMAIL_REPLY_TO
+    reply_to = _reply_to_setting()
+    if reply_to:
+        msg["Reply-To"] = reply_to
     msg.attach(MIMEText(text or re.sub("<[^<]+?>", "", html), "plain"))
     msg.attach(MIMEText(html, "html"))
 
@@ -12188,6 +12202,28 @@ def admin_mass_email_quota():
         app.logger.warning("email quota changed by user %s: %s", session.get("user_id"), value)
     limit, reserve = _quota_settings()
     return jsonify({"limit": limit, "reserve": reserve, "quota": _email_quota()})
+
+
+_REPLY_TO_RE = re.compile(r"^[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+$")
+
+
+@app.route("/api/admin/mass-email/reply-to", methods=["GET", "POST"])
+def admin_mass_email_reply_to():
+    """Superadmin: read or set the Reply-To address of every mail the monitor sends. POST {reply_to}: one address, or empty for none."""
+    err = _require_superadmin()
+    if err:
+        return err
+    if freq.method == "POST":
+        value = str((freq.get_json(silent=True) or {}).get("reply_to") or "").strip()
+        if value and not _REPLY_TO_RE.match(value):
+            return jsonify({"error": "enter one valid email address (or leave it empty for none)"}), 400
+        row = db.session.get(AppSetting, "email_reply_to") or AppSetting(key="email_reply_to")
+        row.value, row.updated_by_user_id = value, session.get("user_id")
+        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        db.session.add(row)
+        db.session.commit()
+        app.logger.warning("email reply-to changed by user %s: %s", session.get("user_id"), value or "(none)")
+    return jsonify({"reply_to": _reply_to_setting()})
 
 
 def _email_quota():
