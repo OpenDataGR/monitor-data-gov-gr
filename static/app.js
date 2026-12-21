@@ -418,6 +418,8 @@ const TRANSLATIONS = {
     'orgs.col_num': '#',
     'orgs.col_org': 'Organization',
     'orgs.col_datasets': 'Datasets',
+    'orgs.col_private': 'Private',
+    'orgs.private_hint': 'Private datasets (not public, not counted in Datasets)',
     'orgs.col_updated': 'Last Updated',
     'orgs.col_contacts': 'Contacts',
     'dec.title': 'Data availability decisions',
@@ -1248,6 +1250,8 @@ const TRANSLATIONS = {
     'orgs.col_num': '#',
     'orgs.col_org': 'Οργανισμός',
     'orgs.col_datasets': 'Δεδομένα',
+    'orgs.col_private': 'Ιδιωτικά',
+    'orgs.private_hint': 'Ιδιωτικά σύνολα δεδομένων (μη δημόσια, δεν περιλαμβάνονται στα Δεδομένα)',
     'orgs.col_updated': 'Τελευταία Ενημέρωση',
     'orgs.col_contacts': 'Επαφές',
     'dec.title': 'Αποφάσεις διάθεσης δεδομένων',
@@ -5885,6 +5889,7 @@ function renderOrgsTable(orgs) {
     switch (_orgsSortCol) {
       case 'title': av = a.title.toLowerCase(); bv = b.title.toLowerCase(); break;
       case 'decisions': av = _orgDecisionCount(a); bv = _orgDecisionCount(b); break;
+      case 'private_count': av = a.private_count ?? -1; bv = b.private_count ?? -1; break;
       default:      av = a.package_count;       bv = b.package_count;
     }
     if (av < bv) return _orgsSortDir === 'asc' ? -1 : 1;
@@ -5902,6 +5907,7 @@ function renderOrgsTable(orgs) {
         <th style="width:3rem">${t('orgs.col_num')}</th>
         ${th('title', t('orgs.col_org'))}
         ${th('package_count', t('orgs.col_datasets'), 'text-end')}
+        ${th('private_count', t('orgs.col_private'), 'text-end')}
         ${th('last_updated', t('orgs.col_updated'), 'text-end')}
         ${th('decisions', t('orgs.col_decision'), 'text-center')}
         ${ORG_SCOPED ? '' : `<th class="text-center" style="width:80px">${t('orgs.col_contacts')}</th>`}
@@ -5919,6 +5925,7 @@ function renderOrgsTable(orgs) {
               </div>
             </td>
             <td class="text-end fw-bold">${fmt(o.package_count)}</td>
+            <td class="text-end text-muted" title="${t('orgs.private_hint')}">${o.private_count == null ? '—' : fmt(o.private_count)}</td>
             <td class="text-end text-muted small" title="${o.last_updated ?? ''}">${relativeDate(o.last_updated)}</td>
             <td class="text-center text-nowrap">${_orgDecisionCell(o)}</td>
             ${ORG_SCOPED ? '' : `<td class="text-center">${_portalContactCell(o.name, o.title)}</td>`}
@@ -10306,6 +10313,7 @@ function renderOrgPanel(data) {
           <div>
             <div class="display-5 fw-bold text-primary lh-1">${fmt(org.package_count)}</div>
             <div class="text-muted small">${t('org_detail.datasets')}</div>
+            ${org.private_count == null ? '' : `<div class="text-muted small mt-1" title="${t('orgs.private_hint')}"><i class="bi bi-lock"></i> ${fmt(org.private_count)} ${t('orgs.col_private').toLowerCase()}</div>`}
           </div>
           ${createdHtml}
         </div>

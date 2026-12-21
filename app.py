@@ -1971,12 +1971,14 @@ def _fetch_orgs_quick() -> None:
     if not data.get("success"):
         raise RuntimeError(data.get("error", {}).get("message", "CKAN error"))
     existing_dates = {o["name"]: o.get("last_updated") for o in (_orgs_cache.get("data") or [])}
+    existing_priv = {o["name"]: o.get("private_count") for o in (_orgs_cache.get("data") or [])}
     _orgs_cache["data"] = sorted(
         [
             {
                 "name":          o.get("name"),
                 "title":         o.get("title") or o.get("name"),
                 "package_count": o.get("package_count", 0),
+                "private_count": existing_priv.get(o.get("name")),
                 "last_updated":  existing_dates.get(o.get("name")),
             }
             for o in data["result"]
@@ -2473,6 +2475,30 @@ def _attach_decisions(orgs: dict, with_diavgeia: bool = True) -> None:
             o["diavgeia_checked"] = old["diavgeia_checked"]
 
 
+def _fetch_private_counts() -> dict | None:
+    """{org slug: number of PRIVATE datasets} from one read-only package_search (rows=0, facet on organization),
+    asked with the portal token and include_private. The public `package_count` never includes them. None when
+    there is no token or the call fails (the caller then keeps the numbers it had)."""
+    if not config.TOKEN:
+        return None
+    try:
+        r = requests.get(
+            f"{config.API_BASE}/package_search",
+            params={"rows": 0, "include_private": "true", "fq": "capacity:private AND type:dataset",
+                    "facet": "true", "facet.field": '["organization"]', "facet.limit": -1},
+            headers=_api_headers(), timeout=config.REQUEST_TIMEOUT,
+        )
+        if r.status_code != 200:
+            return None
+        d = r.json()
+        if not d.get("success"):
+            return None
+        items = ((d["result"].get("search_facets") or {}).get("organization") or {}).get("items") or []
+        return {i["name"]: int(i.get("count") or 0) for i in items if i.get("name")}
+    except Exception:
+        return None
+
+
 def _do_refresh_orgs() -> None:
     """Fetch all orgs with full package pagination for last_updated. Updates cache in-place."""
     r = requests.post(
@@ -2531,6 +2557,12 @@ def _do_refresh_orgs() -> None:
                 break
     except Exception:
         pass  # partial last_updated data is still useful
+
+    # private datasets per org (display only); a failed call keeps the last known numbers
+    priv = _fetch_private_counts()
+    old_priv = {o.get("name"): o.get("private_count") for o in (_orgs_cache.get("data") or [])}
+    for slug, o in orgs.items():
+        o["private_count"] = priv.get(slug, 0) if priv is not None else old_priv.get(slug)
 
     _attach_decisions(orgs, with_diavgeia=False)   # portal decisions now; the slow Diavgeia walk below
 
@@ -6361,6 +6393,7 @@ def organization_detail(org_name):
     # Data-availability decisions (portal "decision" packages + Diavgeia), from
     # the orgs cache -- display only.
     _cached = next((o for o in (_orgs_cache.get("data") or []) if o.get("name") == org_name), None) or {}
+    result["org"]["private_count"] = _cached.get("private_count")   # None = not known (no token / call failed)
     result["decisions"] = _cached.get("decisions") or []
     result["diavgeia"] = _cached.get("diavgeia") or []
     result["diavgeia_checked"] = _cached.get("diavgeia_checked")
