@@ -419,7 +419,14 @@ const TRANSLATIONS = {
     'orgs.col_org': 'Organization',
     'orgs.col_datasets': 'Datasets',
     'orgs.col_private': 'Private',
-    'orgs.private_hint': 'Private datasets (not public, not counted in Datasets)',
+    'orgs.private_hint': 'Private datasets (not public, not counted in Datasets). Click to list them.',
+    'orgs.private_title': 'Private datasets',
+    'orgs.private_note': 'Private datasets are not visible to the public. Links open the portal and need a portal sign-in.',
+    'orgs.private_search': 'Search by title...',
+    'orgs.private_more': 'Show more',
+    'orgs.private_none': 'No private datasets found.',
+    'orgs.private_shown': 'shown',
+    'orgs.private_resources': 'resources',
     'orgs.col_updated': 'Last Updated',
     'orgs.col_contacts': 'Contacts',
     'dec.title': 'Data availability decisions',
@@ -1251,7 +1258,14 @@ const TRANSLATIONS = {
     'orgs.col_org': 'Οργανισμός',
     'orgs.col_datasets': 'Δεδομένα',
     'orgs.col_private': 'Ιδιωτικά',
-    'orgs.private_hint': 'Ιδιωτικά σύνολα δεδομένων (μη δημόσια, δεν περιλαμβάνονται στα Δεδομένα)',
+    'orgs.private_hint': 'Ιδιωτικά σύνολα δεδομένων (μη δημόσια, δεν περιλαμβάνονται στα Δεδομένα). Πατήστε για τη λίστα.',
+    'orgs.private_title': 'Ιδιωτικά σύνολα δεδομένων',
+    'orgs.private_note': 'Τα ιδιωτικά σύνολα δεδομένων δεν είναι ορατά στο κοινό. Οι σύνδεσμοι ανοίγουν την πύλη και απαιτούν σύνδεση στην πύλη.',
+    'orgs.private_search': 'Αναζήτηση με τίτλο...',
+    'orgs.private_more': 'Εμφάνιση περισσότερων',
+    'orgs.private_none': 'Δεν βρέθηκαν ιδιωτικά σύνολα δεδομένων.',
+    'orgs.private_shown': 'εμφανίζονται',
+    'orgs.private_resources': 'πόροι',
     'orgs.col_updated': 'Τελευταία Ενημέρωση',
     'orgs.col_contacts': 'Επαφές',
     'dec.title': 'Αποφάσεις διάθεσης δεδομένων',
@@ -5925,7 +5939,7 @@ function renderOrgsTable(orgs) {
               </div>
             </td>
             <td class="text-end fw-bold">${fmt(o.package_count)}</td>
-            <td class="text-end text-muted" title="${t('orgs.private_hint')}">${o.private_count == null ? '—' : fmt(o.private_count)}</td>
+            <td class="text-end text-muted" title="${t('orgs.private_hint')}">${o.private_count == null ? '—' : (o.private_count > 0 ? `<a href="#" class="text-decoration-none" onclick="openOrgPrivate('${o.name}');return false;">${fmt(o.private_count)}</a>` : fmt(o.private_count))}</td>
             <td class="text-end text-muted small" title="${o.last_updated ?? ''}">${relativeDate(o.last_updated)}</td>
             <td class="text-center text-nowrap">${_orgDecisionCell(o)}</td>
             ${ORG_SCOPED ? '' : `<td class="text-center">${_portalContactCell(o.name, o.title)}</td>`}
@@ -9080,6 +9094,56 @@ async function loadContactSummary() {
 // ── Org detail panel ─────────────────────────────────────────────────────────
 let _orgPanel = null;
 
+// ── Private datasets of one organization (modal opened from the Private count) ──
+let _orgPrivateModal = null, _orgPrivateSlug = null, _orgPrivateQ = '', _orgPrivateShown = 0, _orgPrivateTimer = null;
+function openOrgPrivate(slug) {
+  if (!_orgPrivateModal) {
+    const el = document.getElementById('orgPrivateModal');
+    _orgPrivateModal = new bootstrap.Modal(el);
+    document.getElementById('orgPrivateSearch').addEventListener('input', e => {
+      clearTimeout(_orgPrivateTimer);
+      _orgPrivateTimer = setTimeout(() => _loadOrgPrivate(e.target.value.trim(), true), 350);
+    });
+  }
+  const org = (_orgsData || []).find(o => o.name === slug);
+  _orgPrivateSlug = slug;
+  document.getElementById('orgPrivateTitle').textContent = t('orgs.private_title') + ' — ' + (org ? org.title : slug);
+  document.getElementById('orgPrivateSearch').value = '';
+  _orgPrivateModal.show();
+  _loadOrgPrivate('', true);
+}
+function _loadOrgPrivate(q, reset) {
+  const body = document.getElementById('orgPrivateBody');
+  if (reset) { _orgPrivateShown = 0; body.innerHTML = '<div class="text-center py-4"><div class="spinner-border text-primary"></div></div>'; }
+  _orgPrivateQ = q;
+  const url = API_BASE + 'api/organizations/' + encodeURIComponent(_orgPrivateSlug) + '/private-datasets?rows=50&start=' + _orgPrivateShown + (q ? '&q=' + encodeURIComponent(q) : '');
+  fetch(url)
+    .then(r => r.ok ? r.json() : r.json().then(d => Promise.reject(d.error || r.status)))
+    .then(d => {
+      if (q !== _orgPrivateQ) return;   // a newer search replaced this one
+      const rows = d.results.map(p => `
+        <tr>
+          <td><a href="${esc(p.url)}" target="_blank" rel="noopener" class="text-decoration-none">${esc(p.title)}</a>
+              <div class="small text-muted font-monospace">${esc(p.name)}</div></td>
+          <td class="text-end text-muted small text-nowrap">${p.num_resources} ${t('orgs.private_resources')}</td>
+          <td class="text-end text-muted small text-nowrap" title="${esc(p.metadata_modified || '')}">${relativeDate(p.metadata_modified)}</td>
+        </tr>`).join('');
+      if (reset) {
+        body.innerHTML = d.results.length
+          ? `<div class="small text-muted mb-2" id="orgPrivateCount"></div><table class="table table-sm align-middle mb-2"><tbody id="orgPrivateRows"></tbody></table><div id="orgPrivateMore"></div>`
+          : `<p class="text-muted">${t('orgs.private_none')}</p>`;
+      }
+      const tb = document.getElementById('orgPrivateRows');
+      if (!tb) return;
+      tb.insertAdjacentHTML('beforeend', rows);
+      _orgPrivateShown += d.results.length;
+      document.getElementById('orgPrivateCount').textContent = fmt(_orgPrivateShown) + ' / ' + fmt(d.count) + ' ' + t('orgs.private_shown');
+      document.getElementById('orgPrivateMore').innerHTML = _orgPrivateShown < d.count
+        ? `<button class="btn btn-sm btn-outline-primary" onclick="_loadOrgPrivate(_orgPrivateQ, false)">${t('orgs.private_more')}</button>` : '';
+    })
+    .catch(err => { body.innerHTML = `<p class="text-danger small">${esc(String(err))}</p>`; });
+}
+
 function openOrgPanel(name) {
   if (!_orgPanel) _orgPanel = new bootstrap.Modal(document.getElementById('orgDetailPanel'));
   _bringOverlayToFront(document.getElementById('orgDetailPanel'));
@@ -10313,7 +10377,7 @@ function renderOrgPanel(data) {
           <div>
             <div class="display-5 fw-bold text-primary lh-1">${fmt(org.package_count)}</div>
             <div class="text-muted small">${t('org_detail.datasets')}</div>
-            ${org.private_count == null ? '' : `<div class="text-muted small mt-1" title="${t('orgs.private_hint')}"><i class="bi bi-lock"></i> ${fmt(org.private_count)} ${t('orgs.col_private').toLowerCase()}</div>`}
+            ${org.private_count == null ? '' : `<div class="text-muted small mt-1" title="${t('orgs.private_hint')}"><i class="bi bi-lock"></i> ${org.private_count > 0 ? `<a href="#" class="text-decoration-none" onclick="openOrgPrivate('${org.name}');return false;">${fmt(org.private_count)} ${t('orgs.col_private').toLowerCase()}</a>` : `${fmt(org.private_count)} ${t('orgs.col_private').toLowerCase()}`}</div>`}
           </div>
           ${createdHtml}
         </div>

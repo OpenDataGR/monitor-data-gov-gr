@@ -2014,6 +2014,25 @@
   </div>
 </div>
 
+<!-- Private datasets of one organization (opened from the Private count) -->
+<div class="modal fade" tabindex="-1" id="orgPrivateModal" aria-labelledby="orgPrivateTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header border-bottom align-items-start">
+        <div>
+          <h5 class="modal-title fw-bold mb-1" id="orgPrivateTitle"></h5>
+          <div class="text-muted small" data-i18n="orgs.private_note">Private datasets are not visible to the public. Links open the portal and need a portal sign-in.</div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <input type="search" class="form-control form-control-sm mb-3" id="orgPrivateSearch" data-i18n-ph="orgs.private_search" placeholder="Search by title...">
+        <div id="orgPrivateBody"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Dataset detail modal (two columns, see renderDatasetPanel) -->
 <div class="modal fade" tabindex="-1" id="datasetDetailPanel" aria-labelledby="datasetDetailTitle" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">

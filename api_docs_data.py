@@ -174,6 +174,8 @@ ROUTES = {
          "desc": "Cached per-org geospatial-dataset centroids for map plotting; refreshed daily in the background. For an org-scoped user: one point {dataset, org_title (the dataset title), lat, lon, count: 1} per geospatial dataset of their own organizations."},
         {"methods": ["GET", "POST"], "path": "/api/organizations", "limit": "10/hr POST",
          "desc": "Cached CKAN org list with dataset counts (package_count = public datasets only). Each org also carries private_count (number of PRIVATE datasets, read with the portal token; null = unknown), and decisions (the portal's \"decision\" packages: title, url, modified) and diavgeia (data-availability decisions found on Diavgeia, matched by organization name: ada, subject, issued, url); decisions is absent when the portal could not be read. POST forces a refresh."},
+        {"methods": ["GET"], "path": "/api/organizations/<org_name>/private-datasets",
+         "desc": "The organization's PRIVATE datasets (read with the portal token): {count, start, results: [{name, title, metadata_modified, num_resources, url}]}. Query: q (title search), start, rows (max 100). 403 outside the caller's scope (org-scoped users: own organizations only), 503 without a token or when the portal is unreachable."},
         {"methods": ["GET"], "path": "/api/organizations/<org_name>",
          "desc": "Org detail: metadata (incl. private_count, null = unknown), 6 most-recent datasets, data-availability decisions (decisions = portal, diavgeia = Diavgeia), members, communications summary."},
         {"methods": ["POST"], "path": "/api/organizations/<org_name>/diavgeia-refresh",

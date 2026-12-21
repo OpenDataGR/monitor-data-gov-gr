@@ -695,6 +695,7 @@ _ORG_SCOPE_ALLOWED = [
     (("GET", "POST"), re.compile(r"^/api/quality/(hvd|dcat|geodcat)-check/mine$")),    # "check all my datasets" (scoped to their organizations)
     (("POST",), re.compile(r"^/api/quality/(hvd|dcat|geodcat)-check/recheck$")),   # re-check one of THEIR datasets (the route verifies the organization)
     (("GET",), re.compile(r"^/api/organizations(/[^/]+)?$")),
+    (("GET",), re.compile(r"^/api/organizations/[^/]+/private-datasets$")),   # their own organizations only (the route checks the scope)
     (("POST",), re.compile(r"^/api/organizations/[^/]+/diavgeia-refresh$")),
     (("GET",), re.compile(r"^/api/decisions(/[^/]+)?$")),   # filtered to their own organizations
     (("GET",), re.compile(r"^/api/matomo/(top-datasets|top-downloads|top-api-calls|dataset-stats|dataset-analytics)$")),
@@ -6317,6 +6318,47 @@ def organization_diavgeia_refresh(org_name):
     cached = next((o for o in (_orgs_cache.get("data") or []) if o.get("name") == org_name), None) or {}
     return jsonify({"diavgeia": items, "matched": matched, "refreshed": refreshed,
                     "checked": cached.get("diavgeia_checked")})
+
+
+@app.route("/api/organizations/<org_name>/private-datasets")
+def organization_private_datasets(org_name):
+    """The organization's PRIVATE datasets (read-only list for the Organizations tab): title, name, last change, resource
+    count, link. Needs the portal token (private datasets are invisible without it). Optional q (title search), start, rows (<= 100)."""
+    if not _org_in_scope(org_name):
+        return jsonify({"error": "Forbidden"}), 403
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", org_name or ""):
+        return jsonify({"error": "Bad organization"}), 400
+    if not config.TOKEN:
+        return jsonify({"error": "Portal token not configured"}), 503
+    try:
+        start = max(0, int(freq.args.get("start", 0)))
+        rows = min(100, max(1, int(freq.args.get("rows", 50))))
+    except ValueError:
+        return jsonify({"error": "Bad paging"}), 400
+    params = {"rows": rows, "start": start, "include_private": "true", "sort": "metadata_modified desc",
+              "fq": f'organization:"{org_name}" AND capacity:private AND type:dataset'}
+    q = (freq.args.get("q") or "").strip()
+    if q:
+        params["q"] = q[:200]
+    try:
+        r = requests.get(f"{config.API_BASE}/package_search", params=params, headers=_api_headers(),
+                         timeout=config.REQUEST_TIMEOUT)
+        d = r.json() if r.status_code == 200 else {}
+    except Exception:
+        return jsonify({"error": "Portal unavailable"}), 503
+    if not d.get("success"):
+        return jsonify({"error": "Portal unavailable"}), 503
+    res = d["result"]
+    return jsonify({
+        "count": res.get("count", 0), "start": start,
+        "results": [{
+            "name": p.get("name"),
+            "title": p.get("title") or p.get("name"),
+            "metadata_modified": p.get("metadata_modified"),
+            "num_resources": p.get("num_resources", len(p.get("resources") or [])),
+            "url": f"{config.PORTAL_BASE}/dataset/{p.get('name')}",
+        } for p in (res.get("results") or [])],
+    })
 
 
 @app.route("/api/organizations/<org_name>")
