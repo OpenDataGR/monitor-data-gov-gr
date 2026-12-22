@@ -11082,12 +11082,17 @@ def _matomo_resolve_range(default_days=30, max_days=365):
     return days, s, e
 
 
-# "Real visitors only" (Traffic tab switch, off by default): Matomo has no bot flag for the scripts and headless
-# browsers that make up most of the portal's visits (checked 2026-12-22: ~2/3 of a week's visits are Headless Chrome
-# or Python urllib), so they are cut with a segment on the browser name. ";" is AND. Scrapers posing as ordinary
-# Chrome cannot be told apart this way. NOT "one action and 0 seconds": Matomo cannot time a single-action visit, so
-# that would also drop real people who read one page.
-_HUMANS_SEGMENT = "browserName!=Headless Chrome;browserName!=Python urllib"
+# "Real visitors only" (Traffic tab switch, off by default): Matomo has no bot flag for the scripts, headless
+# browsers and scrapers that make up almost all of the portal's visits. Checked 2026-12-22 (tools/matomo_*.py on the
+# VM): Headless Chrome + Python urllib are ~2/3 of a week's visits, and ONE scraper -- GNU/Linux + Chrome +
+# 1920x1080 (all 'new visitors', 96% faked 'search engine' referrers, US-heavy) -- is ~90% of everything: 47k of
+# 52.9k visits on 5 Nov, 474k of 481k on the 12 Dec flood. Without them the portal has ~800-2,100 visits a day.
+# Segment: ";" is AND, "," is OR (binds tighter), so the last clause is NOT (Linux AND 1920x1080 AND Chrome). It also
+# drops a few real Linux/Chrome/1080p desktop users; scrapers that look different stay in. NOT "one action and 0
+# seconds": Matomo cannot time a single-action visit, so that would also drop real people who read one page.
+# After a change of the scraper's fingerprint re-run tools/matomo_signature_check.py.
+_HUMANS_SEGMENT = ("browserName!=Headless Chrome;browserName!=Python urllib;"
+                   "operatingSystemCode!=LIN,resolution!=1920x1080,browserName!=Chrome")
 
 
 def _humans_segment() -> str:

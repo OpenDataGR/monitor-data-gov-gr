@@ -36,6 +36,8 @@ def test_segment_is_off_by_default_and_browser_based(app, monkeypatch):
     assert all("segment" not in p for _, p in calls)
     assert "Headless Chrome" in appmod._HUMANS_SEGMENT and "Python urllib" in appmod._HUMANS_SEGMENT
     assert "actions" not in appmod._HUMANS_SEGMENT      # one-action visits include real people
+    # the scraper's fingerprint is excluded as a NOT-(AND) written with OR: ';' = AND, ',' = OR (binds tighter)
+    assert "operatingSystemCode!=LIN,resolution!=1920x1080,browserName!=Chrome" in appmod._HUMANS_SEGMENT
 
 
 def test_humans_only_adds_the_segment_to_every_traffic_report(app, monkeypatch):
