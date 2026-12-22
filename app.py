@@ -11082,13 +11082,32 @@ def _matomo_resolve_range(default_days=30, max_days=365):
     return days, s, e
 
 
+# "Real visitors only" (Traffic tab switch, off by default): Matomo has no bot flag for the scripts and headless
+# browsers that make up most of the portal's visits (checked 2026-12-22: ~2/3 of a week's visits are Headless Chrome
+# or Python urllib), so they are cut with a segment on the browser name. ";" is AND. Scrapers posing as ordinary
+# Chrome cannot be told apart this way. NOT "one action and 0 seconds": Matomo cannot time a single-action visit, so
+# that would also drop real people who read one page.
+_HUMANS_SEGMENT = "browserName!=Headless Chrome;browserName!=Python urllib"
+
+
+def _humans_segment() -> str:
+    """The bot-excluding segment when the request asks for it (?humans=1), else ''."""
+    return _HUMANS_SEGMENT if freq.args.get("humans") == "1" else ""
+
+
+def _seg(**extra) -> dict:
+    """{'segment': ...} to merge into a Matomo call's params; empty when the switch is off."""
+    seg = _humans_segment()
+    return {"segment": seg, **extra} if seg else dict(extra)
+
+
 @app.route("/api/matomo/summary")
 def matomo_summary():
     if not config.MATOMO_TOKEN:
         return jsonify({"error": "MATOMO_TOKEN not configured"}), 503
     days, start, end = _matomo_resolve_range()
     try:
-        data = _matomo_get("VisitsSummary.get", {"period": "range", "date": f"{start},{end}"})
+        data = _matomo_get("VisitsSummary.get", {"period": "range", "date": f"{start},{end}", **_seg()})
         visits    = data.get("nb_visits", 0) or 0
         pageviews = data.get("nb_pageviews") or data.get("nb_actions") or 0
 
@@ -11097,7 +11116,7 @@ def matomo_summary():
         uniq_approx = False
         if not uniq:
             try:
-                daily = _matomo_get("VisitsSummary.get", {"period": "day", "date": f"{start},{end}"})
+                daily = _matomo_get("VisitsSummary.get", {"period": "day", "date": f"{start},{end}", **_seg()})
                 uniq = sum(v.get("nb_uniq_visitors", 0) or 0 for v in daily.values() if isinstance(v, dict))
                 uniq_approx = True
             except Exception:
@@ -11108,7 +11127,7 @@ def matomo_summary():
         if not downloads:
             try:
                 dl = _matomo_get("Actions.getDownloads", {
-                    "period": "range", "date": f"{start},{end}", "filter_limit": 500,
+                    "period": "range", "date": f"{start},{end}", "filter_limit": 500, **_seg(),
                 })
                 if isinstance(dl, list):
                     downloads = sum(item.get("nb_visits", 0) or 0 for item in dl)
@@ -11122,6 +11141,7 @@ def matomo_summary():
             "pageviews":       pageviews,
             "downloads":       downloads,
             "period_days":     days,
+            "humans_only":     bool(_humans_segment()),
             "start":           start,
             "end":             end,
         })
@@ -11135,13 +11155,13 @@ def matomo_visits_history():
         return jsonify({"error": "MATOMO_TOKEN not configured"}), 503
     days, start, end = _matomo_resolve_range()
     try:
-        data = _matomo_get("VisitsSummary.get", {"period": "day", "date": f"{start},{end}"})
+        data = _matomo_get("VisitsSummary.get", {"period": "day", "date": f"{start},{end}", **_seg()})
 
         # nb_downloads in VisitsSummary is often 0; use Actions.getDownloads per day
         dl_by_date: dict = {}
         try:
             dl_raw = _matomo_get("Actions.getDownloads", {
-                "period": "day", "date": f"{start},{end}", "filter_limit": 500,
+                "period": "day", "date": f"{start},{end}", "filter_limit": 500, **_seg(),
             })
             if isinstance(dl_raw, dict):
                 for date_str, items in dl_raw.items():
@@ -11298,15 +11318,16 @@ def _scope_resource_index(scope):
 _all_downloads_cache = {}  # (start, end) -> (fetched_at, {download label: hits})
 
 
-def _matomo_all_downloads(start, end):
+def _matomo_all_downloads(start, end, seg=""):
     """Hits per downloaded file over the WHOLE portal ({label: hits}), not just Matomo's top few --
     an organization's files rarely rank in the portal-wide top 20. Compact result cached 10 minutes."""
-    key = (start, end)
+    key = (start, end, seg)
     hit = _all_downloads_cache.get(key)
     if hit and time.time() - hit[0] < 600:
         return hit[1]
     items = _matomo_get("Actions.getDownloads", {
         "period": "range", "date": f"{start},{end}", "flat": 1, "filter_limit": 100000,
+        **({"segment": seg} if seg else {}),
     }, cache=False)
     out = {}
     for item in items if isinstance(items, list) else []:
@@ -11323,14 +11344,14 @@ def _matomo_all_downloads(start, end):
 _DOWNLOAD_DATASET_RE = re.compile(r"/dataset/([^/?#\s]+)/resource/", re.IGNORECASE)
 
 
-def _scoped_top_downloads(scope, start, end, limit):
+def _scoped_top_downloads(scope, start, end, limit, seg=""):
     """Downloads of the scoped user's OWN datasets' files only: a file counts when its URL is one
     of their datasets' resource URLs, or is a portal file link under /dataset/<their dataset>/resource/.
     Anything else -- every other org's files, or files this can't attribute -- is never listed."""
     index = _scope_resource_index(scope)
     by_url, titles = index["by_url"], index["titles"]
     rows = {}
-    for label, hits in _matomo_all_downloads(start, end).items():
+    for label, hits in _matomo_all_downloads(start, end, seg).items():
         name = by_url.get(_download_key(label))
         if not name:
             # Portal file links are /dataset/<name OR uuid>/resource/...: real ones use the dataset's uuid.
@@ -11348,18 +11369,18 @@ _all_api_events_cache = {}  # (start, end) -> (fetched_at, [(action, event name,
 _CKAN_ACTION_RE = re.compile(r"^[a-z][a-z0-9_]+$")
 
 
-def _matomo_all_api_events(start, end):
+def _matomo_all_api_events(start, end, seg=""):
     """Every tracked CKAN API call over the range as (action, event name, count). The event NAME is the
     full API URL (e.g. .../api/action/package_show?id=<dataset>), which is what lets a call be attributed to a
     dataset. Matomo's non-API events (ClickStatTile, Open, ...) are dropped by the action-name shape.
     Compact result cached 10 minutes."""
-    key = (start, end)
+    key = (start, end, seg)
     hit = _all_api_events_cache.get(key)
     if hit and time.time() - hit[0] < 600:
         return hit[1]
     items = _matomo_get("Events.getAction", {
         "period": "range", "date": f"{start},{end}", "secondaryDimension": "eventName",
-        "flat": 1, "filter_limit": 100000,
+        "flat": 1, "filter_limit": 100000, **({"segment": seg} if seg else {}),
     }, cache=False)
     out = []
     for item in items if isinstance(items, list) else []:
@@ -11386,14 +11407,14 @@ def _api_call_dataset(name, ids):
     return None
 
 
-def _scoped_api_calls(scope, start, end, limit):
+def _scoped_api_calls(scope, start, end, limit, seg=""):
     """API calls aimed at the scoped user's OWN datasets (or their resources) only: the total, the calls per
     CKAN action, and the calls per dataset. Raw URLs/query strings (which can hold other people's search
     terms) are never returned -- only the dataset's title and counts."""
     index = _scope_resource_index(scope)
     ids, titles = index["ids"], index["titles"]
     total, by_action, by_dataset = 0, {}, {}
-    for action, name, count in _matomo_all_api_events(start, end):
+    for action, name, count in _matomo_all_api_events(start, end, seg):
         dataset = _api_call_dataset(name, ids)
         if not dataset:
             continue
@@ -11416,16 +11437,18 @@ _dataset_day_cache = {}  # ISO day -> (fetched_at, {slug: {"visits", "unique_vis
 _PAGE_VISITS_MAX_DAYS = 120
 
 
-def _dataset_page_visits_for_day(day):
+def _dataset_page_visits_for_day(day, seg=""):
     """Visits per dataset page on ONE day. Matomo's flat page report for a whole range exhausts its 512 MB PHP
     memory limit ("Allowed memory size ... exhausted", HTTP 500) -- one day's fits (about a second) -- so the
     range is built from days. A past day no longer changes, so it is cached for a week; yesterday and today for
     10 minutes. Only each day's top 1000 page rows exist at all (Matomo folds the rest into an "Others" row)."""
     recent = day >= (datetime.now(timezone.utc).date() - timedelta(days=1)).isoformat()
-    hit = _dataset_day_cache.get(day)
+    ckey = (day, seg)
+    hit = _dataset_day_cache.get(ckey)
     if hit and time.time() - hit[0] < (600 if recent else 7 * 24 * 3600):
         return hit[1]
-    pages = _matomo_get("Actions.getPageUrls", {"period": "day", "date": day, "flat": 1, "filter_limit": 1000}, cache=False)
+    pages = _matomo_get("Actions.getPageUrls", {"period": "day", "date": day, "flat": 1, "filter_limit": 1000,
+                                                **({"segment": seg} if seg else {})}, cache=False)
     out = {}
     for page in pages if isinstance(pages, list) else []:
         label = page.get("label", "")
@@ -11440,16 +11463,16 @@ def _dataset_page_visits_for_day(day):
         row["unique_visitors"] += page.get("nb_uniq_visitors", 0) or 0
     if len(_dataset_day_cache) > 500:
         _dataset_day_cache.clear()
-    _dataset_day_cache[day] = (time.time(), out)
+    _dataset_day_cache[ckey] = (time.time(), out)
     return out
 
 
-def _matomo_dataset_page_visits(days, start, end):
+def _matomo_dataset_page_visits(days, start, end, seg=""):
     """Visits per dataset page ({slug: {...}}) over the range, summed from per-day reports (see
     _dataset_page_visits_for_day for why not one range query). A dataset's own page only -- not its
     resource sub-pages, which would count the same visit again -- with its /el/ and /en/ variants added
     together. A day Matomo fails on is skipped; every day failing raises. Cached 10 minutes per range."""
-    key = (days, start, end)
+    key = (days, start, end, seg)
     hit = _dataset_page_visits_cache.get(key)
     if hit and time.time() - hit[0] < 600:
         return hit[1]
@@ -11460,7 +11483,7 @@ def _matomo_dataset_page_visits(days, start, end):
 
     def one(day):
         try:
-            return _dataset_page_visits_for_day(day)
+            return _dataset_page_visits_for_day(day, seg)
         except Exception as exc:
             print(f"[matomo] page visits for {day} failed: {exc}")
             return None
@@ -11491,7 +11514,7 @@ def matomo_top_datasets():
         scope = _session_org_scope()
         own_names = _scope_dataset_names(scope) if scope is not None else None  # None = the whole portal
         result = []
-        for slug, row in _matomo_dataset_page_visits(days, start, end).items():
+        for slug, row in _matomo_dataset_page_visits(days, start, end, _humans_segment()).items():
             if own_names is not None and slug not in own_names:
                 continue  # org-scoped: only THEIR datasets
             result.append({"slug": slug, "label": row["label"], "visits": row["visits"],
@@ -11552,7 +11575,7 @@ def matomo_top_searches():
         # hits below shrinks the list, and without this a page dominated by
         # themes could come back with fewer than `limit` real searches.
         items = _matomo_flat_pages("Actions.getSiteSearchKeywords", days,
-                                   {"filter_limit": limit * 4}, start=start, end=end)
+                                   {"filter_limit": limit * 4, **_seg()}, start=start, end=end)
         result = []
         for item in items:
             keyword = item.get("label", "")
@@ -11578,12 +11601,13 @@ def matomo_top_downloads():
     try:
         scope = _session_org_scope()
         if scope is not None:
-            return jsonify(_scoped_top_downloads(scope, start, end, limit))
+            return jsonify(_scoped_top_downloads(scope, start, end, limit, _humans_segment()))
         items = _matomo_get("Actions.getDownloads", {
             "period": "range",
             "date": f"{start},{end}",
             "flat": 1,
             "filter_limit": limit * 2,
+            **_seg(),
         })
         if not isinstance(items, list):
             items = []
@@ -11778,9 +11802,9 @@ def matomo_top_api_calls():
     try:
         scope = _session_org_scope()
         if scope is not None:
-            return jsonify(_scoped_api_calls(scope, start, end, limit))
+            return jsonify(_scoped_api_calls(scope, start, end, limit, _humans_segment()))
         # Total from the "API" event category
-        cats = _matomo_flat_pages("Events.getCategory", days, {"filter_limit": 50}, start=start, end=end)
+        cats = _matomo_flat_pages("Events.getCategory", days, {"filter_limit": 50, **_seg()}, start=start, end=end)
         api_total = next(
             (c.get("nb_events", 0) or c.get("nb_visits", 0) for c in cats if c.get("label") == "API"),
             0,
@@ -11789,7 +11813,7 @@ def matomo_top_api_calls():
         # Per-action breakdown — CKAN actions are always lowercase_with_underscores;
         # filter out non-API event actions (e.g. "Open", "ClickStatTile") that leak in
         _ckan_action = re.compile(r'^[a-z][a-z0-9_]+$')
-        actions = _matomo_flat_pages("Events.getAction", days, {"filter_limit": limit * 2}, start=start, end=end)
+        actions = _matomo_flat_pages("Events.getAction", days, {"filter_limit": limit * 2, **_seg()}, start=start, end=end)
         result = [
             {
                 "path":   a.get("label", ""),

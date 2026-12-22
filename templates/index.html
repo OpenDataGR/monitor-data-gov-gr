@@ -941,8 +941,13 @@
             <i class="bi bi-check me-1"></i><span data-i18n="traffic.apply">Apply</span>
           </button>
         </div>
+        <div class="form-check form-switch ms-2 mb-0" title="Matomo counts headless browsers and scripts as visits">
+          <input class="form-check-input" type="checkbox" role="switch" id="trafficHumans" onchange="setTrafficHumans(this.checked)">
+          <label class="form-check-label small" for="trafficHumans" data-i18n="traffic.humans_only">Real visitors only</label>
+        </div>
         <span id="trafficError" class="text-danger small d-none ms-2"></span>
       </div>
+      <div id="trafficHumansNote" class="text-muted small mb-2 d-none" data-i18n="traffic.humans_note">Headless-browser and script visits are left out (about two thirds of all visits). Scrapers that pose as ordinary browsers are still counted.</div>
 
       <!-- Summary tiles: one flat strip (grid-gap-as-divider, see
            .flat-tile-strip) instead of 5 separate raised cards -- same

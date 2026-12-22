@@ -351,7 +351,7 @@ ROUTES = {
     ],
     "matomo": [
         {"methods": ["GET"], "path": "/api/matomo/summary", "params": "?days=30 or ?start=&end=",
-         "desc": "Visits, unique visitors, pageviews, downloads for a range."},
+         "desc": "Visits, unique visitors, pageviews, downloads for a range. Add humans=1 (also on visits-history, top-datasets, top-searches, top-downloads, top-api-calls) to leave out headless-browser and Python-script visits (a Matomo browser-name segment)."},
         {"methods": ["GET"], "path": "/api/matomo/visits-history",
          "desc": "Same metrics broken out per day over the range."},
         {"methods": ["GET"], "path": "/api/matomo/top-datasets", "params": "?limit=20",

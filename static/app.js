@@ -204,6 +204,8 @@ const TRANSLATIONS = {
     'traffic.apply': 'Apply',
     'traffic.range_required': 'Pick both a from and to date.',
     'traffic.range_invalid': 'The from date must be before the to date.',
+    'traffic.humans_only': 'Real visitors only',
+    'traffic.humans_note': 'Headless-browser and script visits are left out (about two thirds of all visits). Scrapers that pose as ordinary browsers are still counted.',
     'health.endpoint_status': 'Endpoint Status',
     'health.uptime_24h': 'Uptime Last 24h',
     'live.title': 'Live Visitors',
@@ -1043,6 +1045,8 @@ const TRANSLATIONS = {
     'traffic.apply': 'Εφαρμογή',
     'traffic.range_required': 'Επιλέξτε και τις δύο ημερομηνίες.',
     'traffic.range_invalid': 'Η ημερομηνία «Από» πρέπει να είναι πριν την «Έως».',
+    'traffic.humans_only': 'Μόνο πραγματικοί επισκέπτες',
+    'traffic.humans_note': 'Δεν υπολογίζονται οι επισκέψεις από headless browsers και scripts (περίπου τα δύο τρίτα όλων των επισκέψεων). Scrapers που εμφανίζονται ως συνηθισμένος browser υπολογίζονται ακόμη.',
     'health.endpoint_status': 'Κατάσταση Τελικών Σημείων',
     'health.uptime_24h': 'Διαθεσιμότητα 24ω',
     'live.title': 'Ζωντανοί Επισκέπτες',
@@ -2994,6 +2998,7 @@ let _trafficLoaded = false;
 let _trafficPeriod = 30;
 let _trafficCustomRange = null;  // { start, end } (YYYY-MM-DD) when a custom range is active, else null
 let _trafficChart  = null;
+let _trafficHumans = false;      // "Real visitors only": leave headless-browser and script visits out (off by default)
 
 document.getElementById('trafficTabBtn').addEventListener('click', () => {
   if (_trafficLoaded) return;
@@ -3049,7 +3054,14 @@ function _trafficRangeQuery() {
   } else {
     p.set('days', _trafficPeriod);
   }
+  if (_trafficHumans) p.set('humans', '1');
   return p.toString();
+}
+
+async function setTrafficHumans(on) {
+  _trafficHumans = !!on;
+  show('trafficHumansNote').classList.toggle('d-none', !_trafficHumans);
+  await loadTrafficTab();
 }
 
 async function loadTrafficTab() {
