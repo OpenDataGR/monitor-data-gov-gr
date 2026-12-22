@@ -11046,7 +11046,10 @@ def _matomo_get(method: str, params: dict, cache: bool = True):
         "token_auth": config.MATOMO_TOKEN,
         **params,
     }
-    r = requests.post(config.MATOMO_URL, data=full, timeout=20,
+    # The "real visitors" segment is archived by Matomo on first use, day by day, which takes longer than a normal
+    # report (the first loads time out and each retry finds more days done). nginx cuts a request at 60 s.
+    timeout = 50 if params.get("segment") == _HUMANS_SEGMENT else 20
+    r = requests.post(config.MATOMO_URL, data=full, timeout=timeout,
                       headers={"User-Agent": "DataGovGR-Dashboard/1.0"})
     r.raise_for_status()
     data = r.json()

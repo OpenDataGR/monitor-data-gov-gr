@@ -60,3 +60,19 @@ def test_humans_and_normal_results_are_cached_apart(monkeypatch):
     appmod._dataset_page_visits_for_day("2026-01-05", appmod._HUMANS_SEGMENT)
     appmod._dataset_page_visits_for_day("2026-01-05", appmod._HUMANS_SEGMENT)   # cached
     assert seen == [None, appmod._HUMANS_SEGMENT]
+
+
+def test_the_humans_segment_gets_a_longer_matomo_timeout(monkeypatch):
+    seen = []
+
+    class R:
+        status_code = 200
+        def raise_for_status(self): pass
+        def json(self): return {}
+
+    monkeypatch.setattr(appmod.requests, "post", lambda url, data=None, timeout=None, **kw: seen.append(timeout) or R())
+    monkeypatch.setattr(appmod._MATOMO_CACHE, "get", lambda k: None)
+    monkeypatch.setattr(appmod._MATOMO_CACHE, "set", lambda *a, **k: None)
+    appmod._matomo_get("VisitsSummary.get", {"period": "day", "date": "2026-01-01"})
+    appmod._matomo_get("VisitsSummary.get", {"period": "day", "date": "2026-01-01", "segment": appmod._HUMANS_SEGMENT})
+    assert seen == [20, 50]
