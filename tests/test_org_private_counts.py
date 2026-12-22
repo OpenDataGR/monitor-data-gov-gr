@@ -113,3 +113,27 @@ def test_no_token_is_a_clear_error_not_an_empty_list(app, portal, monkeypatch):
     c = app.test_client()
     _login(c, _user(False))
     assert c.get("/api/organizations/some-org/private-datasets").status_code == 503
+
+
+def test_private_resources_are_summed_per_org_across_pages(monkeypatch):
+    pages = {0: [{"organization": {"name": "elstat"}, "num_resources": 3},
+                 {"organization": "elstat", "num_resources": 2}],
+             1000: [{"organization": {"name": "other"}, "num_resources": 4}]}
+    seen = []
+
+    def fake_get(url, params=None, **kw):
+        seen.append(params)
+        return _Resp({"success": True, "result": {"count": 1001, "results": pages[params["start"]]}})
+
+    monkeypatch.setattr(appmod.config, "TOKEN", "tok")
+    monkeypatch.setattr(appmod.requests, "get", fake_get)
+    assert appmod._fetch_private_resources() == {"elstat": 5, "other": 4}
+    assert all(p["include_private"] == "true" and "capacity:private" in p["fq"] for p in seen)
+
+
+def test_private_resources_unknown_without_token_or_on_failure(monkeypatch):
+    monkeypatch.setattr(appmod.config, "TOKEN", "")
+    assert appmod._fetch_private_resources() is None
+    monkeypatch.setattr(appmod.config, "TOKEN", "tok")
+    monkeypatch.setattr(appmod.requests, "get", lambda *a, **k: _Resp({}, 500))
+    assert appmod._fetch_private_resources() is None

@@ -10377,7 +10377,7 @@ function renderOrgPanel(data) {
           <div>
             <div class="display-5 fw-bold text-primary lh-1">${fmt(org.package_count)}</div>
             <div class="text-muted small">${t('org_detail.datasets')}</div>
-            ${org.private_count == null ? '' : `<div class="text-muted small mt-1" title="${t('orgs.private_hint')}"><i class="bi bi-lock"></i> ${org.private_count > 0 ? `<a href="#" class="text-decoration-none" onclick="openOrgPrivate('${org.name}');return false;">${fmt(org.private_count)} ${t('orgs.col_private').toLowerCase()}</a>` : `${fmt(org.private_count)} ${t('orgs.col_private').toLowerCase()}`}</div>`}
+            ${org.private_count == null ? '' : `<div class="text-muted small mt-1" title="${t('orgs.private_hint')}"><i class="bi bi-lock"></i> ${org.private_count > 0 ? `<a href="#" class="text-decoration-none" onclick="openOrgPrivate('${org.name}');return false;">${fmt(org.private_count)} ${t('orgs.col_private').toLowerCase()}</a>` : `${fmt(org.private_count)} ${t('orgs.col_private').toLowerCase()}`}${org.private_resources ? ` · ${fmt(org.private_resources)} ${t('orgs.private_resources')}` : ''}</div>`}
           </div>
           ${createdHtml}
         </div>
