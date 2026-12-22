@@ -2502,35 +2502,34 @@ def _fetch_private_counts() -> dict | None:
         return None
 
 
-def _fetch_private_resources() -> dict | None:
-    """{org slug: number of RESOURCES in its PRIVATE datasets}: pages through the private datasets (rows 1000, only
-    organization + num_resources). None when there is no token or any call fails (the caller keeps old numbers)."""
+def _fetch_private_resources(slugs) -> dict | None:
+    """{org slug: number of RESOURCES in its PRIVATE datasets}. One read-only package_search per organization
+    (rows=0, facet on num_resources, summed as value x count) -- asking for `fl=num_resources` returned nothing usable.
+    None when there is no token or any call fails (the caller keeps the old numbers)."""
     if not config.TOKEN:
         return None
-    totals: dict = {}
-    start = 0
+    slugs = [s for s in slugs if s and re.fullmatch(r"[A-Za-z0-9_.-]+", s)]
+
+    def one(slug):
+        r = requests.get(
+            f"{config.API_BASE}/package_search",
+            params={"rows": 0, "include_private": "true",
+                    "fq": f'organization:"{slug}" AND capacity:private AND type:dataset',
+                    "facet": "true", "facet.field": '["num_resources"]', "facet.limit": -1},
+            headers=_api_headers(), timeout=config.REQUEST_TIMEOUT,
+        )
+        if r.status_code != 200:
+            raise RuntimeError(r.status_code)
+        d = r.json()
+        if not d.get("success"):
+            raise RuntimeError("not success")
+        items = ((d["result"].get("search_facets") or {}).get("num_resources") or {}).get("items") or []
+        return slug, sum(int(i["name"]) * int(i.get("count") or 0) for i in items)
+
     try:
-        while True:
-            r = requests.get(
-                f"{config.API_BASE}/package_search",
-                params={"rows": 1000, "start": start, "include_private": "true",
-                        "fq": "capacity:private AND type:dataset", "fl": "organization,num_resources"},
-                headers=_api_headers(), timeout=config.REQUEST_TIMEOUT,
-            )
-            if r.status_code != 200:
-                return None
-            d = r.json()
-            if not d.get("success"):
-                return None
-            res = d["result"]
-            for p in res.get("results") or []:
-                org = p.get("organization")
-                slug = org.get("name") if isinstance(org, dict) else org
-                if slug:
-                    totals[slug] = totals.get(slug, 0) + int(p.get("num_resources") or 0)
-            start += 1000
-            if not res.get("results") or start >= int(res.get("count") or 0):
-                return totals
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            return dict(ex.map(one, slugs))
     except Exception:
         return None
 
@@ -2599,7 +2598,7 @@ def _do_refresh_orgs() -> None:
     old_priv = {o.get("name"): o.get("private_count") for o in (_orgs_cache.get("data") or [])}
     for slug, o in orgs.items():
         o["private_count"] = priv.get(slug, 0) if priv is not None else old_priv.get(slug)
-    priv_res = _fetch_private_resources()
+    priv_res = _fetch_private_resources([k for k, v in (priv or {}).items() if v])
     old_res = {o.get("name"): o.get("private_resources") for o in (_orgs_cache.get("data") or [])}
     for slug, o in orgs.items():
         o["private_resources"] = priv_res.get(slug, 0) if priv_res is not None else old_res.get(slug)
