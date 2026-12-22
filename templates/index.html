@@ -250,8 +250,6 @@
     .comms-case-item:hover { background-color: rgba(0,0,0,.03); }
     [data-bs-theme="dark"] .comms-case-item:hover { background-color: rgba(255,255,255,.04); }
     .comms-case-item.comms-row-selected { background-color: rgba(0, 87, 184, .08); border-left-color: #0057b8; }
-    /* Traffic tab while a load runs: everything below the period row is dimmed and not clickable */
-    #tab-traffic.traffic-busy > :not(:first-child) { opacity: .4; pointer-events: none; transition: opacity .15s; }
     /* Exact values from the approved Direction B mockup's own
        .list-item.selected (background:#1c2940; border-left:3px solid
        #4c8bfa) -- not the app's generic blue, this specific navy/blue
@@ -943,16 +941,12 @@
             <i class="bi bi-check me-1"></i><span data-i18n="traffic.apply">Apply</span>
           </button>
         </div>
-        <div class="form-check form-switch ms-2 mb-0" title="Matomo counts headless browsers and scripts as visits">
-          <input class="form-check-input" type="checkbox" role="switch" id="trafficHumans" autocomplete="off" onchange="setTrafficHumans(this.checked)">
-          <label class="form-check-label small" for="trafficHumans" data-i18n="traffic.humans_only">Real visitors only</label>
-        </div>
-        <span id="trafficBusy" class="d-none d-inline-flex align-items-center gap-2 text-primary small">
-          <span class="spinner-border spinner-border-sm" role="status"></span><span data-i18n="traffic.loading">Loading…</span>
+        <span id="trafficBusy" class="d-none d-inline-flex align-items-center gap-2 text-primary small ms-2">
+          <span class="spinner-border spinner-border-sm" role="status"></span><span id="trafficBusyText">Loading…</span>
         </span>
         <span id="trafficError" class="text-danger small d-none ms-2"></span>
       </div>
-      <div id="trafficHumansNote" class="text-muted small mb-2 d-none" data-i18n="traffic.humans_note">Headless-browser and script visits are left out (about two thirds of all visits). Scrapers that pose as ordinary browsers are still counted.</div>
+      <div id="trafficRealNote" class="text-muted small mb-2" data-i18n="traffic.real_note">Real = without headless-browser, script and one automated Linux/Chrome pattern visits (roughly 90% of all visits).</div>
 
       <!-- Summary tiles: one flat strip (grid-gap-as-divider, see
            .flat-tile-strip) instead of 5 separate raised cards -- same
@@ -963,22 +957,27 @@
         <div class="p-3">
           <div class="text-muted small mb-1" data-i18n="traffic.visits">Visits</div>
           <div class="stat-value text-primary" id="trafficVisits">—</div>
+          <div class="small" id="trafficVisitsReal"></div>
         </div>
         <div class="p-3">
           <div class="text-muted small mb-1" id="trafficUniqueLabel" data-i18n="traffic.unique">Unique Visitors</div>
           <div class="stat-value text-success" id="trafficUnique">—</div>
+          <div class="small" id="trafficUniqueReal"></div>
         </div>
         <div class="p-3">
           <div class="text-muted small mb-1" data-i18n="traffic.pageviews">Pageviews</div>
           <div class="stat-value text-info" id="trafficPageviews">—</div>
+          <div class="small" id="trafficPageviewsReal"></div>
         </div>
         <div class="p-3">
           <div class="text-muted small mb-1" data-i18n="traffic.downloads">Downloads</div>
           <div class="stat-value text-warning" id="trafficDownloads">—</div>
+          <div class="small" id="trafficDownloadsReal"></div>
         </div>
         <div class="p-3">
           <div class="text-muted small mb-1" data-i18n="traffic.api_calls">API Calls</div>
           <div class="stat-value text-danger" id="trafficApiCalls">—</div>
+          <div class="small" id="trafficApiCallsReal"></div>
         </div>
       </div>
 

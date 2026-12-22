@@ -204,10 +204,14 @@ const TRANSLATIONS = {
     'traffic.apply': 'Apply',
     'traffic.range_required': 'Pick both a from and to date.',
     'traffic.range_invalid': 'The from date must be before the to date.',
-    'traffic.humans_only': 'Real visitors only',
+    'traffic.real': 'Real',
+    'traffic.col_real': 'Real',
+    'traffic.real_visits': 'Real visits',
+    'traffic.real_missing': 'No figure: below the rows Matomo keeps for the filtered report',
     'traffic.loading': 'Loading…',
-    'traffic.humans_retry': 'Matomo is preparing the filtered figures (first use of a period is slow) -- trying again…',
-    'traffic.humans_note': 'Headless-browser, script and one automated Linux/Chrome pattern are left out (roughly 90% of all visits). Other scrapers that look like ordinary visitors may remain, and a few real Linux/Chrome desktop users are left out too.',
+    'traffic.real_loading': 'Computing the real-visitor figures…',
+    'traffic.real_retry': 'Matomo is preparing the real-visitor figures (first use of a period is slow) -- trying again…',
+    'traffic.real_note': 'Real = without headless-browser, script and one automated Linux/Chrome pattern visits (roughly 90% of all visits). Other scrapers that look like ordinary visitors may remain, and a few real Linux/Chrome desktop users are left out.',
     'health.endpoint_status': 'Endpoint Status',
     'health.uptime_24h': 'Uptime Last 24h',
     'live.title': 'Live Visitors',
@@ -1047,10 +1051,14 @@ const TRANSLATIONS = {
     'traffic.apply': 'Εφαρμογή',
     'traffic.range_required': 'Επιλέξτε και τις δύο ημερομηνίες.',
     'traffic.range_invalid': 'Η ημερομηνία «Από» πρέπει να είναι πριν την «Έως».',
-    'traffic.humans_only': 'Μόνο πραγματικοί επισκέπτες',
+    'traffic.real': 'Πραγματικοί',
+    'traffic.col_real': 'Πραγματικοί',
+    'traffic.real_visits': 'Πραγματικές επισκέψεις',
+    'traffic.real_missing': 'Χωρίς στοιχείο: κάτω από τις γραμμές που κρατά το Matomo για το φιλτραρισμένο report',
     'traffic.loading': 'Φόρτωση…',
-    'traffic.humans_retry': 'Το Matomo ετοιμάζει τα φιλτραρισμένα στοιχεία (η πρώτη φόρτωση μιας περιόδου είναι αργή) -- νέα προσπάθεια…',
-    'traffic.humans_note': 'Δεν υπολογίζονται οι επισκέψεις από headless browsers, scripts και ένα αυτοματοποιημένο μοτίβο Linux/Chrome (περίπου το 90% όλων των επισκέψεων). Άλλοι scrapers που μοιάζουν με κανονικούς επισκέπτες μπορεί να παραμένουν, και λίγοι πραγματικοί χρήστες Linux/Chrome δεν υπολογίζονται.',
+    'traffic.real_loading': 'Υπολογισμός πραγματικών επισκεπτών…',
+    'traffic.real_retry': 'Το Matomo ετοιμάζει τα στοιχεία πραγματικών επισκεπτών (η πρώτη φόρτωση μιας περιόδου είναι αργή) -- νέα προσπάθεια…',
+    'traffic.real_note': 'Πραγματικοί = χωρίς επισκέψεις από headless browsers, scripts και ένα αυτοματοποιημένο μοτίβο Linux/Chrome (περίπου το 90% όλων των επισκέψεων). Άλλοι scrapers που μοιάζουν με κανονικούς επισκέπτες μπορεί να παραμένουν, και λίγοι πραγματικοί χρήστες Linux/Chrome δεν υπολογίζονται.',
     'health.endpoint_status': 'Κατάσταση Τελικών Σημείων',
     'health.uptime_24h': 'Διαθεσιμότητα 24ω',
     'live.title': 'Ζωντανοί Επισκέπτες',
@@ -3003,7 +3011,6 @@ let _trafficPeriod = 30;
 let _trafficCustomRange = null;  // { start, end } (YYYY-MM-DD) when a custom range is active, else null
 let _trafficChart  = null;
 let _trafficSeq    = 0;          // each load gets a number; a slower, older load must not overwrite a newer one
-let _trafficHumans = false;      // "Real visitors only": leave headless-browser and script visits out (off by default)
 
 document.getElementById('trafficTabBtn').addEventListener('click', () => {
   if (_trafficLoaded) return;
@@ -3059,162 +3066,229 @@ function _trafficRangeQuery() {
   } else {
     p.set('days', _trafficPeriod);
   }
-  if (_trafficHumans) p.set('humans', '1');
   return p.toString();
 }
 
-async function setTrafficHumans(on) {
-  _trafficHumans = !!on;
-  show('trafficHumansNote').classList.toggle('d-none', !_trafficHumans);
-  await loadTrafficTab();
-}
-
-// While a load runs the period buttons, the dates and the switch are locked (so nobody can flip back mid-load),
-// the figures below are dimmed and a spinner shows next to the switch.
-function _setTrafficBusy(on) {
-  const pane = show('tab-traffic');
-  pane.classList.toggle('traffic-busy', on);
-  pane.querySelectorAll(':scope > div:first-child button, :scope > div:first-child input').forEach(el => { el.disabled = on; });
+// Traffic tab: every figure is shown twice -- the TOTAL Matomo counts, and the REAL-visitors figure beside it (the
+// same report asked with the bot segment, `humans=1`, see _HUMANS_SEGMENT in app.py). The totals arrive first; the
+// real figures follow (Matomo computes the filter on first use, so they can be slow or time out -- each retry finds
+// more days done).
+function _setTrafficBusy(on, key) {
   show('trafficBusy').classList.toggle('d-none', !on);
+  if (key) show('trafficBusyText').textContent = t(key);
 }
 
-async function loadTrafficTab(attempt = 0) {
-  const seq = ++_trafficSeq;
-  _setTrafficBusy(true);
-  let outcome;
-  try {
-    outcome = await _runTrafficLoad(seq, attempt);
-  } finally {
-    // the newest load unlocks the controls -- unless it is about to retry itself
-    if (seq === _trafficSeq && outcome !== 'retry') _setTrafficBusy(false);
-  }
+const _tj = u => fetch(API_BASE + u).then(r => r.json());
+const _sleep = ms => new Promise(r => setTimeout(r, ms));
+const _tv = r => r.status === 'fulfilled' ? r.value : { error: 'failed' };
+
+// A "real" cell: undefined = still loading, null = Matomo has no figure for this row.
+function _realCell(v) {
+  if (v === undefined) return '<span class="text-muted">…</span>';
+  if (v === null) return `<span class="text-muted" title="${esc(t('traffic.real_missing'))}">—</span>`;
+  return `<span class="text-success">${fmt(v)}</span>`;
 }
 
-async function _runTrafficLoad(seq, attempt) {
-  show('trafficError').classList.add('d-none');
-  if (!_trafficCustomRange) _fillTrafficDatesForPeriod(_trafficPeriod);
-  // the browser may restore the checkbox as ticked after a reload: make the page follow the real state
-  show('trafficHumans').checked = _trafficHumans;
-  show('trafficHumansNote').classList.toggle('d-none', !_trafficHumans);
-  const qs = _trafficRangeQuery();
+function _realMap(list, keyFn, valFn) {
+  if (!Array.isArray(list)) return null;
+  const m = new Map();
+  list.forEach(x => m.set(keyFn(x), valFn(x)));
+  return m;
+}
 
-  if (ORG_SCOPED) {
-    // Portal-wide summary/trend/searches/API/downloads aren't theirs to see.
-    try {
-      const rows = await fetch(API_BASE + 'api/matomo/top-datasets?' + qs + '&limit=100').then(r => r.json());
-      if (seq !== _trafficSeq) return;
-      if (Array.isArray(rows)) {
-        renderTrafficTopDatasets(rows);
-        const total = rows.reduce((n, d) => n + (d.visits || 0), 0);
-        show('trafficTopDatasets').insertAdjacentHTML('afterbegin',
-          `<p class="small mb-1"><span class="text-muted">${t('traffic.org_total')}</span> <strong>${fmt(total)}</strong></p>
-           <p class="text-muted mb-2" style="font-size:.72rem">${t('traffic.org_pages_note')}</p>`);
-      }
-      else show('trafficTopDatasets').innerHTML = `<p class="text-muted small">${esc(rows.error || t('traffic.failed'))}</p>`;
-    } catch (e) {
-      show('trafficTopDatasets').innerHTML = `<p class="text-muted small">${t('traffic.failed')}</p>`;
-    }
-    try {
-      const files = await fetch(API_BASE + 'api/matomo/top-downloads?' + qs + '&limit=100').then(r => r.json());
-      if (seq !== _trafficSeq) return;
-      if (Array.isArray(files)) {
-        renderTrafficTopDownloads(files);
-        const total = files.reduce((n, d) => n + (d.visits || 0), 0);
-        show('trafficTopDownloads').insertAdjacentHTML('afterbegin',
-          `<p class="small mb-2"><span class="text-muted">${t('traffic.org_downloads_total')}</span> <strong>${fmt(total)}</strong></p>`);
-      }
-      else show('trafficTopDownloads').innerHTML = `<p class="text-muted small">${esc(files.error || t('traffic.failed'))}</p>`;
-    } catch (e) {
-      show('trafficTopDownloads').innerHTML = `<p class="text-muted small">${t('traffic.failed')}</p>`;
-    }
-    try {
-      const api = await fetch(API_BASE + 'api/matomo/top-api-calls?' + qs + '&limit=100').then(r => r.json());
-      if (seq !== _trafficSeq) return;
-      if (api && !api.error) renderTrafficOwnApiCalls(api);
-      else show('trafficTopApi').innerHTML = `<p class="text-muted small">${esc((api && api.error) || t('traffic.failed'))}</p>`;
-    } catch (e) {
-      show('trafficTopApi').innerHTML = `<p class="text-muted small">${t('traffic.failed')}</p>`;
-    }
-    return;
-  }
+function _withReal(items, realMap, final, keyFn) {
+  items.forEach(it => {
+    const k = keyFn(it);
+    it.real = realMap ? (realMap.has(k) ? realMap.get(k) : null) : (final ? null : undefined);
+  });
+  return items;
+}
 
-  const [summary, history, topDatasets, topSearches, topApi, topDownloads] = await Promise.allSettled([
-    fetch(API_BASE + 'api/matomo/summary?' + qs).then(r => r.json()),
-    fetch(API_BASE + 'api/matomo/visits-history?' + qs).then(r => r.json()),
-    fetch(API_BASE + 'api/matomo/top-datasets?' + qs + '&limit=20').then(r => r.json()),
-    fetch(API_BASE + 'api/matomo/top-searches?' + qs + '&limit=20').then(r => r.json()),
-    fetch(API_BASE + 'api/matomo/top-api-calls?' + qs + '&limit=20').then(r => r.json()),
-    fetch(API_BASE + 'api/matomo/top-downloads?' + qs + '&limit=20').then(r => r.json()),
-  ]);
-  if (seq !== _trafficSeq) return;     // a newer load (another period, the switch) has started: drop this one
+// the real object for a card: the value, undefined while loading, null when it failed for good
+function _realObj(o, final) { return o && !o.error ? o : (final ? null : undefined); }
+function _rv(o, key) { return o === undefined ? undefined : (o === null ? null : o[key]); }
 
-  // With "Real visitors only" Matomo computes the filtered figures on first use, day by day, so the first loads can
-  // time out or come back with zeros; each retry finds more days done. Retry up to twice, quietly.
-  if (_trafficHumans && attempt < 2) {
-    const bad = r => r.status !== 'fulfilled' || (r.value && r.value.error);
-    const s0 = summary.status === 'fulfilled' ? summary.value : null;
-    if ([summary, history, topDatasets, topSearches, topApi, topDownloads].some(bad) || (s0 && s0.visits === 0)) {
-      show('trafficError').textContent = t('traffic.humans_retry');
-      show('trafficError').classList.remove('d-none');
-      setTimeout(() => { if (seq === _trafficSeq) loadTrafficTab(attempt + 1); else _setTrafficBusy(false); }, 1500);
-      return 'retry';
-    }
-  }
+function _setTrafficTile(id, total, real, approx) {
+  const ap = approx ? '~' : '';
+  show(id).textContent = ap + fmt(total);
+  const el = show(id + 'Real');
+  if (!el) return;
+  const label = esc(t('traffic.real'));
+  if (real === undefined) { el.innerHTML = `${label}: <span class="text-muted">…</span>`; return; }
+  if (real === null) { el.innerHTML = `${label}: <span class="text-muted">—</span>`; return; }
+  const ratio = total > 0 ? real / total : 0;
+  const pct = total > 0 ? ` <span class="text-muted">(${(100 * ratio).toFixed(ratio < 0.1 ? 1 : 0)}%)</span>` : '';
+  el.innerHTML = `${label}: <strong class="text-success">${ap}${fmt(real)}</strong>${pct}`;
+}
 
-  // Summary cards
-  const s = summary.status === 'fulfilled' ? summary.value : null;
-  if (s && !s.error) {
-    show('trafficVisits').textContent    = fmt(s.visits);
-    show('trafficUnique').textContent    = (s.unique_approx ? '~' : '') + fmt(s.unique_visitors);
-    show('trafficPageviews').textContent = fmt(s.pageviews);
-    show('trafficDownloads').textContent = fmt(s.downloads);
-    // Show a subtle note when unique visitors is an approximation
+function _renderTrafficPortal(T, R, final) {
+  const s = T.summary && !T.summary.error ? T.summary : null;
+  const rs = _realObj(R.summary, final);
+  if (s) {
+    _setTrafficTile('trafficVisits', s.visits, _rv(rs, 'visits'));
+    _setTrafficTile('trafficUnique', s.unique_visitors, _rv(rs, 'unique_visitors'), s.unique_approx);
+    _setTrafficTile('trafficPageviews', s.pageviews, _rv(rs, 'pageviews'));
+    _setTrafficTile('trafficDownloads', s.downloads, _rv(rs, 'downloads'));
     const uniqueLabel = show('trafficUniqueLabel');
     if (uniqueLabel) uniqueLabel.textContent = s.unique_approx ? t('traffic.unique') + ' (est.)' : t('traffic.unique');
-  } else if (s && s.error) {
-    show('trafficError').textContent = s.error;
+  } else if (T.summary && T.summary.error) {
+    show('trafficError').textContent = T.summary.error;
     show('trafficError').classList.remove('d-none');
   }
 
-  // Visits trend chart
-  if (history.status === 'fulfilled' && Array.isArray(history.value)) {
-    renderTrafficChart(history.value);
+  if (Array.isArray(T.history)) {
+    renderTrafficChart(T.history, Array.isArray(R.history) ? R.history : null);
   }
 
-  // Top datasets
-  if (topDatasets.status === 'fulfilled' && Array.isArray(topDatasets.value)) {
-    renderTrafficTopDatasets(topDatasets.value);
+  if (Array.isArray(T.datasets)) {
+    const rm = _realMap(R.datasets, d => d.slug, d => d.visits);
+    renderTrafficTopDatasets(_withReal(T.datasets, rm, final, d => d.slug));
   } else {
-    const msg = topDatasets.status === 'fulfilled' && topDatasets.value.error
-      ? topDatasets.value.error : t('traffic.failed');
-    show('trafficTopDatasets').innerHTML = `<p class="text-muted small">${msg}</p>`;
+    show('trafficTopDatasets').innerHTML = `<p class="text-muted small">${esc((T.datasets && T.datasets.error) || t('traffic.failed'))}</p>`;
   }
 
-  // Top searches
-  if (topSearches.status === 'fulfilled' && Array.isArray(topSearches.value)) {
-    renderTrafficTopSearches(topSearches.value);
+  if (Array.isArray(T.searches)) {
+    const rm = _realMap(R.searches, x => x.keyword, x => x.searches);
+    renderTrafficTopSearches(_withReal(T.searches, rm, final, x => x.keyword));
   } else {
-    const msg = topSearches.status === 'fulfilled' && topSearches.value.error
-      ? topSearches.value.error : t('traffic.failed');
-    show('trafficTopSearches').innerHTML = `<p class="text-muted small">${msg}</p>`;
+    show('trafficTopSearches').innerHTML = `<p class="text-muted small">${esc((T.searches && T.searches.error) || t('traffic.failed'))}</p>`;
   }
 
-  // Top API calls
-  if (topApi.status === 'fulfilled' && !topApi.value.error) {
-    show('trafficApiCalls').textContent = fmt(topApi.value.total);
-    renderTrafficTopApi(topApi.value.endpoints || []);
+  if (T.api && !T.api.error) {
+    const ra = R.api && !R.api.error ? R.api : null;
+    _setTrafficTile('trafficApiCalls', T.api.total, ra ? ra.total : (final ? null : undefined));
+    const rm = ra ? _realMap(ra.endpoints || [], e => e.path, e => e.visits) : null;
+    renderTrafficTopApi(_withReal(T.api.endpoints || [], rm, final, e => e.path));
   } else {
     show('trafficTopApi').innerHTML = `<p class="text-muted small">${t('traffic.no_api2')}</p>`;
   }
 
-  // Top downloads
-  if (topDownloads.status === 'fulfilled' && Array.isArray(topDownloads.value)) {
-    renderTrafficTopDownloads(topDownloads.value);
+  if (Array.isArray(T.downloads)) {
+    const rm = _realMap(R.downloads, d => d.url, d => d.visits);
+    renderTrafficTopDownloads(_withReal(T.downloads, rm, final, d => d.url));
   } else {
-    const msg = topDownloads.status === 'fulfilled' && topDownloads.value.error
-      ? topDownloads.value.error : t('traffic.failed');
-    show('trafficTopDownloads').innerHTML = `<p class="text-muted small">${msg}</p>`;
+    show('trafficTopDownloads').innerHTML = `<p class="text-muted small">${esc((T.downloads && T.downloads.error) || t('traffic.failed'))}</p>`;
   }
+}
+
+// An org-scoped user sees only their own organizations' datasets, files and API calls.
+function _renderTrafficScoped(T, R, final) {
+  const sumVisits = rows => rows.reduce((n, d) => n + (d.visits || 0), 0);
+  const totalLine = (labelKey, total, realTotal) => {
+    const real = realTotal === undefined ? '<span class="text-muted">…</span>'
+      : realTotal === null ? '<span class="text-muted">—</span>' : `<strong class="text-success">${fmt(realTotal)}</strong>`;
+    return `<p class="small mb-1"><span class="text-muted">${t(labelKey)}</span> <strong>${fmt(total)}</strong>
+              · <span class="text-muted">${esc(t('traffic.real'))}</span> ${real}</p>`;
+  };
+  const realTotalOf = (list, final) => Array.isArray(list) ? sumVisits(list) : (final ? null : undefined);
+
+  if (Array.isArray(T.datasets)) {
+    const rm = _realMap(R.datasets, d => d.slug, d => d.visits);
+    const rows = _withReal(T.datasets, rm, final, d => d.slug);
+    renderTrafficTopDatasets(rows);
+    show('trafficTopDatasets').insertAdjacentHTML('afterbegin',
+      totalLine('traffic.org_total', sumVisits(rows), realTotalOf(R.datasets, final)) +
+      `<p class="text-muted mb-2" style="font-size:.72rem">${t('traffic.org_pages_note')}</p>`);
+  } else {
+    show('trafficTopDatasets').innerHTML = `<p class="text-muted small">${esc((T.datasets && T.datasets.error) || t('traffic.failed'))}</p>`;
+  }
+
+  if (Array.isArray(T.downloads)) {
+    const rm = _realMap(R.downloads, d => d.url, d => d.visits);
+    const rows = _withReal(T.downloads, rm, final, d => d.url);
+    renderTrafficTopDownloads(rows);
+    show('trafficTopDownloads').insertAdjacentHTML('afterbegin',
+      totalLine('traffic.org_downloads_total', sumVisits(rows), realTotalOf(R.downloads, final)));
+  } else {
+    show('trafficTopDownloads').innerHTML = `<p class="text-muted small">${esc((T.downloads && T.downloads.error) || t('traffic.failed'))}</p>`;
+  }
+
+  if (T.api && !T.api.error) {
+    const ra = R.api && !R.api.error ? R.api : null;
+    const rm = ra ? _realMap(ra.datasets || [], r => r.dataset, r => r.visits) : null;
+    _withReal(T.api.datasets || [], rm, final, r => r.dataset);
+    T.api.real_total = ra ? (ra.total || 0) : (final ? null : undefined);
+    renderTrafficOwnApiCalls(T.api);
+  } else {
+    show('trafficTopApi').innerHTML = `<p class="text-muted small">${esc((T.api && T.api.error) || t('traffic.failed'))}</p>`;
+  }
+}
+
+// Fetches the real-visitor reports, retrying the ones that failed (Matomo is still preparing the filter) up to twice.
+async function _fetchTrafficReal(seq, urls, isOk, render) {
+  const R = {};
+  let pending = Object.keys(urls);
+  for (let attempt = 0; attempt < 3 && pending.length; attempt++) {
+    if (attempt) {
+      _setTrafficBusy(true, 'traffic.real_retry');
+      await _sleep(1500);
+      if (seq !== _trafficSeq) return;
+    }
+    const res = await Promise.allSettled(pending.map(k => _tj(urls[k])));
+    if (seq !== _trafficSeq) return;
+    pending.forEach((k, i) => { R[k] = _tv(res[i]); });
+    pending = pending.filter(k => !isOk(k, R[k]));
+    render(R, pending.length === 0 || attempt === 2);
+  }
+}
+
+async function loadTrafficTab() {
+  const seq = ++_trafficSeq;
+  _setTrafficBusy(true, 'traffic.loading');
+  try {
+    await _runTrafficLoad(seq);
+  } finally {
+    if (seq === _trafficSeq) _setTrafficBusy(false);   // a newer load takes over the spinner
+  }
+}
+
+async function _runTrafficLoad(seq) {
+  show('trafficError').classList.add('d-none');
+  if (!_trafficCustomRange) _fillTrafficDatesForPeriod(_trafficPeriod);
+  const qs = _trafficRangeQuery();
+  const qsR = qs + '&humans=1';
+
+  if (ORG_SCOPED) {
+    const [d, f, a] = await Promise.allSettled([
+      _tj('api/matomo/top-datasets?' + qs + '&limit=100'),
+      _tj('api/matomo/top-downloads?' + qs + '&limit=100'),
+      _tj('api/matomo/top-api-calls?' + qs + '&limit=100'),
+    ]);
+    if (seq !== _trafficSeq) return;
+    const T = { datasets: _tv(d), downloads: _tv(f), api: _tv(a) };
+    _renderTrafficScoped(T, {}, false);
+    _setTrafficBusy(true, 'traffic.real_loading');
+    await _fetchTrafficReal(seq, {
+      datasets: 'api/matomo/top-datasets?' + qsR + '&limit=100',
+      downloads: 'api/matomo/top-downloads?' + qsR + '&limit=100',
+      api: 'api/matomo/top-api-calls?' + qsR + '&limit=100',
+    }, (k, v) => v && !v.error, (R, final) => _renderTrafficScoped(T, R, final));
+    return;
+  }
+
+  const [summary, history, datasets, searches, api, downloads] = await Promise.allSettled([
+    _tj('api/matomo/summary?' + qs),
+    _tj('api/matomo/visits-history?' + qs),
+    _tj('api/matomo/top-datasets?' + qs + '&limit=20'),
+    _tj('api/matomo/top-searches?' + qs + '&limit=20'),
+    _tj('api/matomo/top-api-calls?' + qs + '&limit=20'),
+    _tj('api/matomo/top-downloads?' + qs + '&limit=20'),
+  ]);
+  if (seq !== _trafficSeq) return;     // a newer load (another period) has started: drop this one
+  const T = { summary: _tv(summary), history: _tv(history), datasets: _tv(datasets), searches: _tv(searches),
+              api: _tv(api), downloads: _tv(downloads) };
+  _renderTrafficPortal(T, {}, false);
+
+  _setTrafficBusy(true, 'traffic.real_loading');
+  await _fetchTrafficReal(seq, {
+    summary:   'api/matomo/summary?' + qsR,
+    history:   'api/matomo/visits-history?' + qsR,
+    datasets:  'api/matomo/top-datasets?' + qsR + '&limit=100',
+    searches:  'api/matomo/top-searches?' + qsR + '&limit=100',
+    api:       'api/matomo/top-api-calls?' + qsR + '&limit=100',
+    downloads: 'api/matomo/top-downloads?' + qsR + '&limit=100',
+  }, (k, v) => v && !v.error && !(k === 'summary' && v.visits === 0 && T.summary && T.summary.visits > 0),
+     (R, final) => _renderTrafficPortal(T, R, final));
 }
 
 function _trafficDayLabel(dateStr) {
@@ -3225,7 +3299,7 @@ function _trafficDayLabel(dateStr) {
   return `${weekday} ${dm}`;
 }
 
-function renderTrafficChart(history) {
+function renderTrafficChart(history, realHistory) {
   const ctx = show('trafficChart').getContext('2d');
   if (_trafficChart) _trafficChart.destroy();
 
@@ -3252,6 +3326,18 @@ function renderTrafficChart(history) {
     },
   ];
 
+  // Real visits (bots left out) are ~2% of the total, so they get their own right-hand axis.
+  const hasReal = Array.isArray(realHistory) && realHistory.length > 0;
+  if (hasReal) {
+    const byDate = new Map(realHistory.map(d => [d.date, d.visits]));
+    datasets.splice(2, 0, {
+      label: t('traffic.real_visits'),
+      data: history.map(d => byDate.has(d.date) ? byDate.get(d.date) : null),
+      borderColor: '#6f42c1', backgroundColor: 'rgba(111,66,193,.10)',
+      fill: true, tension: 0.3, pointRadius: 2, borderWidth: 2.5, yAxisID: 'yReal',
+    });
+  }
+
   if (hasDownloads) {
     datasets.push({
       label: t('traffic.downloads'),
@@ -3273,6 +3359,14 @@ function renderTrafficChart(history) {
       scales: {
         x: { grid: { color: _chartGridColor() }, ticks: { maxTicksLimit: 10, font: { size: 11 }, color: _chartTextColor() } },
         y: { min: 0, grid: { color: _chartGridColor() }, ticks: { font: { size: 11 }, color: _chartTextColor() }, title: { display: false } },
+        ...(hasReal ? {
+          yReal: {
+            position: 'right', min: 0,
+            grid: { drawOnChartArea: false },
+            ticks: { font: { size: 10 }, color: '#6f42c1' },
+            title: { display: true, text: t('traffic.real_visits'), color: '#6f42c1', font: { size: 10 } },
+          }
+        } : {}),
         ...(hasDownloads ? {
           yDownloads: {
             position: 'right', min: 0,
@@ -3297,7 +3391,7 @@ function renderTrafficTopDatasets(datasets) {
     <div style="max-height:380px;overflow-y:auto">
       <table class="table table-sm table-hover mb-0">
         <thead class="sticky-top bg-white">
-          <tr><th>${t('traffic.col_dataset')}</th><th class="text-end" style="width:80px">${t('traffic.col_visits')}</th></tr>
+          <tr><th>${t('traffic.col_dataset')}</th><th class="text-end" style="width:80px">${t('traffic.col_visits')}</th><th class="text-end text-success" style="width:80px">${t('traffic.col_real')}</th></tr>
         </thead>
         <tbody>
           ${datasets.map(d => `
@@ -3310,6 +3404,7 @@ function renderTrafficTopDatasets(datasets) {
                 </div>
               </td>
               <td class="text-end fw-semibold small">${fmt(d.visits)}</td>
+              <td class="text-end small">${_realCell(d.real)}</td>
             </tr>`).join('')}
         </tbody>
       </table>
@@ -3327,7 +3422,7 @@ function renderTrafficTopSearches(searches) {
     <div style="max-height:380px;overflow-y:auto">
       <table class="table table-sm table-hover mb-0">
         <thead class="sticky-top bg-white">
-          <tr><th>${t('traffic.col_query')}</th><th class="text-end" style="width:80px">${t('traffic.col_searches')}</th></tr>
+          <tr><th>${t('traffic.col_query')}</th><th class="text-end" style="width:80px">${t('traffic.col_searches')}</th><th class="text-end text-success" style="width:80px">${t('traffic.col_real')}</th></tr>
         </thead>
         <tbody>
           ${searches.map(s => `
@@ -3339,6 +3434,7 @@ function renderTrafficTopSearches(searches) {
                 </div>
               </td>
               <td class="text-end fw-semibold small">${fmt(s.searches)}</td>
+              <td class="text-end small">${_realCell(s.real)}</td>
             </tr>`).join('')}
         </tbody>
       </table>
@@ -3357,12 +3453,13 @@ function renderTrafficOwnApiCalls(data) {
   const max = Math.max(...rows.map(r => r.visits), 1);
   const actions = (data.endpoints || []).map(e => `${esc(e.path)} ${fmt(e.visits)}`).join(' · ');
   el.innerHTML = `
-    <p class="small mb-1"><span class="text-muted">${t('traffic.org_api_total')}</span> <strong>${fmt(data.total || 0)}</strong></p>
+    <p class="small mb-1"><span class="text-muted">${t('traffic.org_api_total')}</span> <strong>${fmt(data.total || 0)}</strong>
+       · <span class="text-muted">${esc(t('traffic.real'))}</span> ${data.real_total === undefined ? '<span class="text-muted">…</span>' : data.real_total === null ? '<span class="text-muted">—</span>' : `<strong class="text-success">${fmt(data.real_total)}</strong>`}</p>
     ${actions ? `<p class="text-muted mb-2" style="font-size:.72rem">${actions}</p>` : ''}
     <div style="max-height:380px;overflow-y:auto">
       <table class="table table-sm table-hover mb-0">
         <thead class="sticky-top bg-white">
-          <tr><th>${t('traffic.col_dataset')}</th><th class="text-end" style="width:80px">${t('traffic.col_calls')}</th></tr>
+          <tr><th>${t('traffic.col_dataset')}</th><th class="text-end" style="width:80px">${t('traffic.col_calls')}</th><th class="text-end text-success" style="width:80px">${t('traffic.col_real')}</th></tr>
         </thead>
         <tbody>
           ${rows.map(r => `
@@ -3375,6 +3472,7 @@ function renderTrafficOwnApiCalls(data) {
                 </div>
               </td>
               <td class="text-end fw-semibold small">${fmt(r.visits)}</td>
+              <td class="text-end small">${_realCell(r.real)}</td>
             </tr>`).join('')}
         </tbody>
       </table>
@@ -3392,7 +3490,7 @@ function renderTrafficTopApi(endpoints) {
     <div style="max-height:380px;overflow-y:auto">
       <table class="table table-sm table-hover mb-0">
         <thead class="sticky-top bg-white">
-          <tr><th>${t('traffic.col_endpoint')}</th><th class="text-end" style="width:80px">${t('traffic.col_calls')}</th></tr>
+          <tr><th>${t('traffic.col_endpoint')}</th><th class="text-end" style="width:80px">${t('traffic.col_calls')}</th><th class="text-end text-success" style="width:80px">${t('traffic.col_real')}</th></tr>
         </thead>
         <tbody>
           ${endpoints.map(e => `
@@ -3404,6 +3502,7 @@ function renderTrafficTopApi(endpoints) {
                 </div>
               </td>
               <td class="text-end fw-semibold small">${fmt(e.visits)}</td>
+              <td class="text-end small">${_realCell(e.real)}</td>
             </tr>`).join('')}
         </tbody>
       </table>
@@ -3421,7 +3520,7 @@ function renderTrafficTopDownloads(downloads) {
     <div style="max-height:380px;overflow-y:auto">
       <table class="table table-sm table-hover mb-0">
         <thead class="sticky-top bg-white">
-          <tr><th>${t('traffic.col_file')}</th><th class="text-end" style="width:80px">${t('traffic.col_downloads')}</th></tr>
+          <tr><th>${t('traffic.col_file')}</th><th class="text-end" style="width:80px">${t('traffic.col_downloads')}</th><th class="text-end text-success" style="width:80px">${t('traffic.col_real')}</th></tr>
         </thead>
         <tbody>
           ${downloads.map(d => {
@@ -3437,6 +3536,7 @@ function renderTrafficTopDownloads(downloads) {
                 </div>
               </td>
               <td class="text-end fw-semibold small">${fmt(d.visits)}</td>
+              <td class="text-end small">${_realCell(d.real)}</td>
             </tr>`;
           }).join('')}
         </tbody>
