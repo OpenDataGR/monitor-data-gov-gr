@@ -205,6 +205,7 @@ const TRANSLATIONS = {
     'traffic.range_required': 'Pick both a from and to date.',
     'traffic.range_invalid': 'The from date must be before the to date.',
     'traffic.humans_only': 'Real visitors only',
+    'traffic.humans_retry': 'Matomo is preparing the filtered figures (first use of a period is slow) -- trying again…',
     'traffic.humans_note': 'Headless-browser, script and one automated Linux/Chrome pattern are left out (roughly 90% of all visits). Other scrapers that look like ordinary visitors may remain, and a few real Linux/Chrome desktop users are left out too.',
     'health.endpoint_status': 'Endpoint Status',
     'health.uptime_24h': 'Uptime Last 24h',
@@ -1046,6 +1047,7 @@ const TRANSLATIONS = {
     'traffic.range_required': 'Επιλέξτε και τις δύο ημερομηνίες.',
     'traffic.range_invalid': 'Η ημερομηνία «Από» πρέπει να είναι πριν την «Έως».',
     'traffic.humans_only': 'Μόνο πραγματικοί επισκέπτες',
+    'traffic.humans_retry': 'Το Matomo ετοιμάζει τα φιλτραρισμένα στοιχεία (η πρώτη φόρτωση μιας περιόδου είναι αργή) -- νέα προσπάθεια…',
     'traffic.humans_note': 'Δεν υπολογίζονται οι επισκέψεις από headless browsers, scripts και ένα αυτοματοποιημένο μοτίβο Linux/Chrome (περίπου το 90% όλων των επισκέψεων). Άλλοι scrapers που μοιάζουν με κανονικούς επισκέπτες μπορεί να παραμένουν, και λίγοι πραγματικοί χρήστες Linux/Chrome δεν υπολογίζονται.',
     'health.endpoint_status': 'Κατάσταση Τελικών Σημείων',
     'health.uptime_24h': 'Διαθεσιμότητα 24ω',
@@ -2998,6 +3000,7 @@ let _trafficLoaded = false;
 let _trafficPeriod = 30;
 let _trafficCustomRange = null;  // { start, end } (YYYY-MM-DD) when a custom range is active, else null
 let _trafficChart  = null;
+let _trafficSeq    = 0;          // each load gets a number; a slower, older load must not overwrite a newer one
 let _trafficHumans = false;      // "Real visitors only": leave headless-browser and script visits out (off by default)
 
 document.getElementById('trafficTabBtn').addEventListener('click', () => {
@@ -3064,15 +3067,20 @@ async function setTrafficHumans(on) {
   await loadTrafficTab();
 }
 
-async function loadTrafficTab() {
+async function loadTrafficTab(attempt = 0) {
+  const seq = ++_trafficSeq;
   show('trafficError').classList.add('d-none');
   if (!_trafficCustomRange) _fillTrafficDatesForPeriod(_trafficPeriod);
+  // the browser may restore the checkbox as ticked after a reload: make the page follow the real state
+  show('trafficHumans').checked = _trafficHumans;
+  show('trafficHumansNote').classList.toggle('d-none', !_trafficHumans);
   const qs = _trafficRangeQuery();
 
   if (ORG_SCOPED) {
     // Portal-wide summary/trend/searches/API/downloads aren't theirs to see.
     try {
       const rows = await fetch(API_BASE + 'api/matomo/top-datasets?' + qs + '&limit=100').then(r => r.json());
+      if (seq !== _trafficSeq) return;
       if (Array.isArray(rows)) {
         renderTrafficTopDatasets(rows);
         const total = rows.reduce((n, d) => n + (d.visits || 0), 0);
@@ -3086,6 +3094,7 @@ async function loadTrafficTab() {
     }
     try {
       const files = await fetch(API_BASE + 'api/matomo/top-downloads?' + qs + '&limit=100').then(r => r.json());
+      if (seq !== _trafficSeq) return;
       if (Array.isArray(files)) {
         renderTrafficTopDownloads(files);
         const total = files.reduce((n, d) => n + (d.visits || 0), 0);
@@ -3098,6 +3107,7 @@ async function loadTrafficTab() {
     }
     try {
       const api = await fetch(API_BASE + 'api/matomo/top-api-calls?' + qs + '&limit=100').then(r => r.json());
+      if (seq !== _trafficSeq) return;
       if (api && !api.error) renderTrafficOwnApiCalls(api);
       else show('trafficTopApi').innerHTML = `<p class="text-muted small">${esc((api && api.error) || t('traffic.failed'))}</p>`;
     } catch (e) {
@@ -3114,6 +3124,20 @@ async function loadTrafficTab() {
     fetch(API_BASE + 'api/matomo/top-api-calls?' + qs + '&limit=20').then(r => r.json()),
     fetch(API_BASE + 'api/matomo/top-downloads?' + qs + '&limit=20').then(r => r.json()),
   ]);
+  if (seq !== _trafficSeq) return;     // a newer load (another period, the switch) has started: drop this one
+
+  // With "Real visitors only" Matomo computes the filtered figures on first use, day by day, so the first loads can
+  // time out or come back with zeros; each retry finds more days done. Retry up to twice, quietly.
+  if (_trafficHumans && attempt < 2) {
+    const bad = r => r.status !== 'fulfilled' || (r.value && r.value.error);
+    const s0 = summary.status === 'fulfilled' ? summary.value : null;
+    if ([summary, history, topDatasets, topSearches, topApi, topDownloads].some(bad) || (s0 && s0.visits === 0)) {
+      show('trafficError').textContent = t('traffic.humans_retry');
+      show('trafficError').classList.remove('d-none');
+      setTimeout(() => { if (seq === _trafficSeq) loadTrafficTab(attempt + 1); }, 1500);
+      return;
+    }
+  }
 
   // Summary cards
   const s = summary.status === 'fulfilled' ? summary.value : null;
