@@ -205,6 +205,7 @@ const TRANSLATIONS = {
     'traffic.range_required': 'Pick both a from and to date.',
     'traffic.range_invalid': 'The from date must be before the to date.',
     'traffic.humans_only': 'Real visitors only',
+    'traffic.loading': 'Loading…',
     'traffic.humans_retry': 'Matomo is preparing the filtered figures (first use of a period is slow) -- trying again…',
     'traffic.humans_note': 'Headless-browser, script and one automated Linux/Chrome pattern are left out (roughly 90% of all visits). Other scrapers that look like ordinary visitors may remain, and a few real Linux/Chrome desktop users are left out too.',
     'health.endpoint_status': 'Endpoint Status',
@@ -1047,6 +1048,7 @@ const TRANSLATIONS = {
     'traffic.range_required': 'Επιλέξτε και τις δύο ημερομηνίες.',
     'traffic.range_invalid': 'Η ημερομηνία «Από» πρέπει να είναι πριν την «Έως».',
     'traffic.humans_only': 'Μόνο πραγματικοί επισκέπτες',
+    'traffic.loading': 'Φόρτωση…',
     'traffic.humans_retry': 'Το Matomo ετοιμάζει τα φιλτραρισμένα στοιχεία (η πρώτη φόρτωση μιας περιόδου είναι αργή) -- νέα προσπάθεια…',
     'traffic.humans_note': 'Δεν υπολογίζονται οι επισκέψεις από headless browsers, scripts και ένα αυτοματοποιημένο μοτίβο Linux/Chrome (περίπου το 90% όλων των επισκέψεων). Άλλοι scrapers που μοιάζουν με κανονικούς επισκέπτες μπορεί να παραμένουν, και λίγοι πραγματικοί χρήστες Linux/Chrome δεν υπολογίζονται.',
     'health.endpoint_status': 'Κατάσταση Τελικών Σημείων',
@@ -3067,8 +3069,28 @@ async function setTrafficHumans(on) {
   await loadTrafficTab();
 }
 
+// While a load runs the period buttons, the dates and the switch are locked (so nobody can flip back mid-load),
+// the figures below are dimmed and a spinner shows next to the switch.
+function _setTrafficBusy(on) {
+  const pane = show('tab-traffic');
+  pane.classList.toggle('traffic-busy', on);
+  pane.querySelectorAll(':scope > div:first-child button, :scope > div:first-child input').forEach(el => { el.disabled = on; });
+  show('trafficBusy').classList.toggle('d-none', !on);
+}
+
 async function loadTrafficTab(attempt = 0) {
   const seq = ++_trafficSeq;
+  _setTrafficBusy(true);
+  let outcome;
+  try {
+    outcome = await _runTrafficLoad(seq, attempt);
+  } finally {
+    // the newest load unlocks the controls -- unless it is about to retry itself
+    if (seq === _trafficSeq && outcome !== 'retry') _setTrafficBusy(false);
+  }
+}
+
+async function _runTrafficLoad(seq, attempt) {
   show('trafficError').classList.add('d-none');
   if (!_trafficCustomRange) _fillTrafficDatesForPeriod(_trafficPeriod);
   // the browser may restore the checkbox as ticked after a reload: make the page follow the real state
@@ -3134,8 +3156,8 @@ async function loadTrafficTab(attempt = 0) {
     if ([summary, history, topDatasets, topSearches, topApi, topDownloads].some(bad) || (s0 && s0.visits === 0)) {
       show('trafficError').textContent = t('traffic.humans_retry');
       show('trafficError').classList.remove('d-none');
-      setTimeout(() => { if (seq === _trafficSeq) loadTrafficTab(attempt + 1); }, 1500);
-      return;
+      setTimeout(() => { if (seq === _trafficSeq) loadTrafficTab(attempt + 1); else _setTrafficBusy(false); }, 1500);
+      return 'retry';
     }
   }
 
